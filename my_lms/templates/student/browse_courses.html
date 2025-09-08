@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Browse Courses - Student Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item active">Browse Courses</li>
+            </ol>
+        </nav>
+        <!-- Page title -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Available Courses</h2>
+            <span class="badge bg-primary">{{ available_courses|length }} courses available</span>
+        </div>
+        <!-- Check if approved courses exist -->
+        {% if available_courses %}
+        <div class="row">
+            <!-- Traverse all approved courses -->
+            {% for course in available_courses %}
+            <div class="col-md-6 col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">{{ course.title }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <!-- Instructor information -->
+                        <p class="card-text">
+                            <strong>Instructor:</strong> 
+                            {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
+                            {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+                        </p>
+                        <!-- Course description -->
+                        <p class="card-text">{{ course.description|truncate(100) if course.description else 'No description provided.' }}</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <!-- Credits information -->
+                            <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                            <!-- Students number -->
+                            <span class="badge bg-info">{{ course.students|length }} students enrolled</span>
+                        </div>
+                    </div>
+                    <div class="card-footer bg-transparent">
+                        <div class="d-grid gap-2">
+                            <!-- Check if student is already enrolled -->
+                            {% if current_user in course.students %}
+                            <!-- Already enrolled button (disabled) -->
+                            <button class="btn btn-success btn-sm" disabled>Already Enrolled</button>
+                            {% else %}
+                            <!-- Enrollment form -->
+                            <form method="POST" action="{{ url_for('enroll_course', course_id=course.id) }}">
+                                <button type="submit" class="btn btn-primary btn-sm w-100">Enroll in Course</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <!-- No approved courses reminder -->
+        <div class="alert alert-info">
+            <h5>No courses available!</h5>
+            <p class="mb-0">There are currently no courses available for enrollment.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

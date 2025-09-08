@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Create Course - Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4 class="card-title mb-0">Create New Course</h4>
+            </div>
+            <div class="card-body">
+                <!-- Create Course Form -->
+                <form method="POST" action="{{ url_for('create_course') }}">
+                    <div class="mb-3">
+                        <!-- Course Title Input Field -->
+                        <label for="title" class="form-label">Course Title *</label>
+                        <input type="text" class="form-control" id="title" name="title" required>
+                    </div>
+                    <!-- Course Credits Select Dropdown -->
+                    <div class="mb-3">
+                        <label for="credits" class="form-label">Course Credits *</label>
+                        <select class="form-select" id="credits" name="credits" required>
+                            <option value="">Select credit value...</option>
+                            <option value="1">1 Credit</option>
+                            <option value="2">2 Credits</option>
+                            <!-- Default selected option -->
+                            <option value="3" selected>3 Credits (Default)</option>
+                            <option value="4">4 Credits</option>
+                            <option value="5">5 Credits</option>
+                            <option value="6">6 Credits</option>
+                        </select>
+                        <div class="form-text">Typically 3 credits for a standard course.</div>
+                    </div>
+                    <!-- Course Description -->
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Course Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="4" placeholder="Describe the course content, learning objectives, prerequisites..."></textarea>
+                    </div>
+                    <div class="d-grid gap-2 d-md-flex">
+                        <!-- Create Course Button -->
+                        <button type="submit" class="btn btn-primary">Create Course</button>
+                        <!-- Cancel Button -->
+                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

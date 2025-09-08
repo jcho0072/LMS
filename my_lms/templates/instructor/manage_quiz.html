@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Quiz - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+                <li class="breadcrumb-item active">Manage Quiz</li>
+            </ol>
+        </nav>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <!-- Page title -->
+            <h2>Manage Quiz: {{ lesson.title }}</h2>
+            <!-- Quiz identifier -->
+            <span class="badge bg-info">Quiz Lesson</span>
+        </div>
+        <!-- Check if quiz exists -->
+        {% if lesson.quiz %}
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5 class="card-title mb-0">{{ lesson.quiz.title }}</h5>
+            </div>
+            <div class="card-body">
+                <!-- Quiz description -->
+                {% if lesson.quiz.description %}
+                <p class="card-text">{{ lesson.quiz.description }}</p>
+                {% endif %}
+                <!-- Quiz information -->
+                <p class="card-text">
+                    <strong>{{ lesson.quiz.questions|length }} questions</strong> • 
+                    Created: {{ lesson.quiz.created_at.strftime('%Y-%m-%d') }}
+                </p>
+            </div>
+        </div>
+        <!-- Question list card -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">Quiz Questions</h5>
+                <!-- Add question button -->
+                <a href="{{ url_for('add_quiz_question', lesson_id=lesson.id) }}" class="btn btn-success btn-sm">
+                    <i class="fas fa-plus"></i> Add Question
+                </a>
+            </div>
+            <div class="card-body p-0">
+                <!-- Check if questions exist -->
+                {% if lesson.quiz.questions %}
+                <div class="list-group list-group-flush">
+                    <!-- Traverse all questions -->
+                    {% for question in lesson.quiz.questions %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="mb-1">
+                                    <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
+                                    {{ question.question_text }}
+                                </h6>
+                                <p class="mb-1 text-muted">
+                                    Type: <span class="badge bg-info">{{ question.question_type }}</span>
+                                    • Options: {{ question.options|length }}
+                                    • Correct: {{ question.options|selectattr('is_correct')|list|length }}
+                                </p>
+                                <!-- Options list -->
+                                {% if question.options %}
+                                <div class="mt-2">
+                                    <strong>Options:</strong>
+                                    <div class="ms-3">
+                                        <!-- Traverse options -->
+                                        {% for option in question.options %}
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="{% if question.question_type == 'multiple_choice' %}radio{% else %}checkbox{% endif %}" 
+                                                   {% if option.is_correct %}checked{% endif %} disabled>
+                                            <label class="form-check-label {% if option.is_correct %}text-success fw-bold{% endif %}">
+                                                {{ option.option_text }}
+                                            </label>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div class="btn-group btn-group-sm">
+                                <!-- Edit question button -->
+                                <a href="{{ url_for('edit_quiz_question', question_id=question.id) }}" class="btn btn-outline-primary">Edit</a>
+                                <!-- Delete question form -->
+                                <form method="POST" action="{{ url_for('delete_quiz_question', question_id=question.id) }}">
+                                    <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Delete this question?')">Delete</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <!-- No questions reminder -->
+                <div class="alert alert-info m-3">
+                    <h6>No questions yet!</h6>
+                    <p class="mb-0">Add questions to create a complete quiz.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <!-- No quiz reminder -->
+        <div class="alert alert-warning">
+            <h5>No quiz created yet!</h5>
+            <p class="mb-0">This lesson is marked as a quiz but no quiz content has been created.</p>
+        </div>
+        {% endif %}
+        <!-- Actions card -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Quiz Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex">
+                    <!-- Add question button -->
+                    <a href="{{ url_for('add_quiz_question', lesson_id=lesson.id) }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Add Question
+                    </a>
+                    <!-- Edit lesson button -->
+                    <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}" class="btn btn-secondary">
+                        <i class="fas fa-edit"></i> Edit Lesson
+                    </a>
+                    <!-- Back button -->
+                    <a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}" class="btn btn-info">
+                        <i class="fas fa-arrow-left"></i> Back to Lessons
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

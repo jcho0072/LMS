@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block title %}{% if question %}Edit{% else %}Add{% endif %} Quiz Question - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}">Manage Quiz</a></li>
+                <li class="breadcrumb-item active">{% if question %}Edit{% else %}Add{% endif %} Question</li>
+            </ol>
+        </nav>
+
+        <div class="card">
+            <div class="card-header">
+                <!-- Form title -->
+                <h4 class="card-title mb-0">{% if question %}Edit{% else %}Add New{% endif %} Quiz Question</h4>
+            </div>
+            <div class="card-body">
+                <!-- Question form -->
+                <form method="POST" onsubmit="return validateCorrectAnswer()">
+                    <!-- Question text input -->
+                    <div class="mb-3">
+                        <label for="question_text" class="form-label">Question Text *</label>
+                        <textarea class="form-control" id="question_text" name="question_text" rows="3" required>{{ question.question_text if question }}</textarea>
+                    </div>
+                    <!-- Question type selection -->
+                    <div class="mb-3">
+                        <label for="question_type" class="form-label">Question Type *</label>
+                        <select class="form-select" id="question_type" name="question_type" required>
+                            <option value="multiple_choice" {% if question and question.question_type == 'multiple_choice' %}selected{% endif %}>Multiple Choice (Single Answer)</option>
+                            <option value="true_false" {% if question and question.question_type == 'true_false' %}selected{% endif %}>True/False</option>
+                        </select>
+                    </div>
+                    <!-- Options container -->
+                    <div id="options-container">
+                        <h6 class="mb-3">Options *</h6>
+                        {% if question and question.options %}
+                            {% if question.question_type == 'multiple_choice' %}
+                            <!-- Multiple choice options -->
+                                {% for option in question.options %}
+                                <div class="mb-2 option-row">
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" name="option_text[]" value="{{ option.option_text }}" placeholder="Option text" required>
+                                        <div class="input-group-text">
+                                            <input class="form-check-input mt-0" type="radio" 
+                                                   name="correct_option[]" value="{{ loop.index0 }}" {% if option.is_correct %}checked{% endif %} required>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-danger remove-option">Remove</button>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <!-- True/false options -->
+                                <div class="mb-2 option-row">
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" name="option_text[]" value="True" readonly required>
+                                        <div class="input-group-text">
+                                            <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="0" {% if question.options[0].is_correct %}checked{% endif %} required>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-danger remove-option" disabled>Remove</button>
+                                    </div>
+                                </div>
+                                <div class="mb-2 option-row">
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" name="option_text[]" value="False" readonly required>
+                                        <div class="input-group-text">
+                                            <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="1" {% if question.options[1].is_correct %}checked{% endif %} required>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-danger remove-option" disabled>Remove</button>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <!-- Default options when creating new question -->
+                            <div class="mb-2 option-row">
+                                <div class="input-group">
+                                    <input type="text" class="form-control" name="option_text[]" placeholder="Option text" required>
+                                    <div class="input-group-text">
+                                        <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="0" required>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-danger remove-option">Remove</button>
+                                </div>
+                            </div>
+                            <div class="mb-2 option-row">
+                                <div class="input-group">
+                                    <input type="text" class="form-control" name="option_text[]" placeholder="Option text" required>
+                                    <div class="input-group-text">
+                                        <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="1" required>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-danger remove-option">Remove</button>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                    <!-- Add option button -->
+                    <button type="button" id="add-option" class="btn btn-outline-primary btn-sm mb-3">
+                        <i class="fas fa-plus"></i> Add Option
+                    </button>
+                    <!-- Question order input -->
+                    <div class="mb-3">
+                        <label for="order" class="form-label">Question Order</label>
+                        <input type="number" class="form-control" id="order" name="order" value="{{ question.order if question else 0 }}" min="0">
+                    </div>
+                    <!-- Form action buttons -->
+                    <div class="d-grid gap-2 d-md-flex">
+                        <button type="submit" class="btn btn-primary">{% if question %}Update{% else %}Create{% endif %} Question</button>
+                        <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Function to toggle options display
+function toggleOptions() {
+    const questionType = document.getElementById('question_type').value;
+    const optionsContainer = document.getElementById('options-container');
+    const addOptionBtn = document.getElementById('add-option');
+
+    // True/false question handling
+    if (questionType === 'true_false') {
+        optionsContainer.innerHTML = '<h6 class="mb-3">Options *</h6>';
+        
+        const trueOption = document.createElement('div');
+        trueOption.className = 'mb-2 option-row';
+        trueOption.innerHTML = `
+            <div class="input-group">
+                <input type="text" class="form-control" name="option_text[]" value="True" readonly required>
+                <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="0" required>
+                </div>
+                <button type="button" class="btn btn-outline-danger remove-option" disabled>Remove</button>
+            </div>
+        `;
+        
+        const falseOption = document.createElement('div');
+        falseOption.className = 'mb-2 option-row';
+        falseOption.innerHTML = `
+            <div class="input-group">
+                <input type="text" class="form-control" name="option_text[]" value="False" readonly required>
+                <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="radio" name="correct_option[]" value="1" required>
+                </div>
+                <button type="button" class="btn btn-outline-danger remove-option" disabled>Remove</button>
+            </div>
+        `;
+        
+        optionsContainer.appendChild(trueOption);
+        optionsContainer.appendChild(falseOption);
+        addOptionBtn.style.display = 'none';
+    }
+    // Multiple choice question handling
+    else {
+        addOptionBtn.style.display = 'block';
+        
+        document.querySelectorAll('.option-row input[type="text"]').forEach(input => {
+            input.removeAttribute('readonly');
+        });
+        
+        document.querySelectorAll('.remove-option').forEach(btn => {
+            if (document.querySelectorAll('.option-row').length > 2) {
+                btn.disabled = false;
+            }
+        });
+    }
+}
+// Add option event listener
+document.getElementById('add-option').addEventListener('click', function() {
+    const container = document.getElementById('options-container');
+    const index = document.querySelectorAll('.option-row').length;
+    const newOption = document.createElement('div');
+    newOption.className = 'mb-2 option-row';
+    newOption.innerHTML = `
+        <div class="input-group">
+            <input type="text" class="form-control" name="option_text[]" placeholder="Option text" required>
+            <div class="input-group-text">
+                <input class="form-check-input mt-0" type="radio" 
+                       name="correct_option[]" value="${index}" required>
+            </div>
+            <button type="button" class="btn btn-outline-danger remove-option">Remove</button>
+        </div>
+    `;
+    container.appendChild(newOption);
+    // Add remove event for new option
+    newOption.querySelector('.remove-option').addEventListener('click', function() {
+        if (document.querySelectorAll('.option-row').length > 2) {
+            newOption.remove();
+        }
+    });
+});
+// Options container click event delegation
+document.getElementById('options-container').addEventListener('click', function(e) {
+    if (e.target.classList.contains('remove-option') && 
+        document.getElementById('question_type').value === 'multiple_choice' &&
+        document.querySelectorAll('.option-row').length > 2) {
+        e.target.closest('.option-row').remove();
+    }
+});
+// Validate correct answer function
+function validateCorrectAnswer() {
+    const correctOptions = document.querySelectorAll('input[name="correct_option[]"]:checked');
+    const questionType = document.getElementById('question_type').value;
+
+    // Check if correct answer is selected
+    if (correctOptions.length === 0) {
+        alert('Please select a correct answer before submitting!');
+        return false;
+    }
+    // True/false questions can only have one correct answer
+    if (questionType === 'true_false' && correctOptions.length > 1) {
+        alert('True/False questions can only have one correct answer!');
+        return false;
+    }
+
+    return true;
+}
+// Initialize after page load
+document.addEventListener('DOMContentLoaded', function() {
+    const questionType = document.getElementById('question_type').value;
+    document.getElementById('question_type').addEventListener('change', toggleOptions);
+    // If it's a true/false question, initialize options
+    if (questionType === 'true_false') {
+        toggleOptions();
+    }
+});
+</script>
+{% endblock %}

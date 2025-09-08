@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}{{ course.title }} - Student Management{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=course.id) }}">{{ course.title }}</a></li>
+                <li class="breadcrumb-item active">Student Management</li>
+            </ol>
+        </nav>
+        <!-- Page Header and Credits Information -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Student Management: {{ course.title }}</h2>
+            <span class="badge bg-primary">{{ course.credits }} Credits</span>
+        </div>
+        <!-- Statistics Cards -->
+        <div class="row mb-4">
+            <!-- Enrolled Students Count -->
+            <div class="col-md-3">
+                <div class="card text-center">
+                    <div class="card-body">
+                        <h3>{{ enrollments|length }}</h3>
+                        <p class="text-muted">Students Enrolled</p>
+                    </div>
+                </div>
+            </div>
+            <!-- Total Credits Count -->
+            <div class="col-md-3">
+                <div class="card text-center">
+                    <div class="card-body">
+                        <h3>{{ total_credits }}</h3>
+                        <p class="text-muted">Total Credits</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Students List Table -->
+        {% if enrollments %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Enrolled Students</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover table-striped mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Student ID</th>
+                                <th>Name</th>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>Enrollment Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Traverse all enrollment records -->
+                            {% for enrollment, student in enrollments %}
+                            <tr>
+                                <td>{{ student.id }}</td>
+                                <td>
+                                    <!-- Student name including title -->
+                                    {% if student.title %}{{ student.title }} {% endif %}
+                                    {{ student.first_name }} {{ student.last_name }}
+                                </td>
+                                <td>{{ student.username }}</td>
+                                <td>{{ student.email }}</td>
+                                <!-- Enrollment date display -->
+                                <td>{{ enrollment.enrolled_at.strftime('%Y-%m-%d') }}</td>
+                                <td>
+                                    <!-- Remove Student Form -->
+                                    <form method="POST" action="{{ url_for('remove_student', course_id=course.id, student_id=student.id) }}">
+                                        <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Remove this student from the course?')">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <!-- No Students Enrolled Reminder -->
+        <div class="alert alert-info">
+            <h5>No students enrolled!</h5>
+            <p class="mb-0">No students have enrolled in this course yet.</p>
+        </div>
+        {% endif %}
+        <!-- Quick Actions -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex">
+                    <!-- Back to Course Button -->
+                    <a href="{{ url_for('view_course', course_id=course.id) }}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Back to Course
+                    </a>
+                    <!-- Manage Lessons Button -->
+                    <a href="{{ url_for('course_lessons', course_id=course.id) }}" class="btn btn-info">
+                        <i class="fas fa-book"></i> Manage Lessons
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

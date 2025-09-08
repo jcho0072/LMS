@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Pending Lesson Approvals - Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Pending Lesson Approvals</h2>
+            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+        </div>
+        <!-- Check if there are pending lessons -->
+        {% if pending_lessons %}
+        <div class="card">
+            <!-- Card header showing number of pending lessons -->
+            <div class="card-header bg-warning">
+                <h5 class="card-title mb-0 text-white">
+                    Pending Lesson Requests ({{ pending_lessons|length }})
+                </h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover table-striped mb-0">
+                        <!-- Table Header Row -->
+                        <thead class="table-light">
+                            <tr>
+                                <th>Lesson ID</th>
+                                <th>Lesson Title</th>
+                                <th>Course</th>
+                                <th>Instructor</th>
+                                <th>Created</th>
+                                <th>Content Types</th>
+                                <th>Quiz Questions</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <!-- Table Data Rows -->
+                        <tbody>
+                            <!-- Traverse all pending lessons -->
+                            {% for lesson in pending_lessons %}
+                            <tr>
+                                <!-- Lesson ID -->
+                                <td>{{ lesson.id }}</td>
+                                <!-- Lesson Title -->
+                                <td><strong>{{ lesson.title }}</strong></td>
+                                <!-- Course Information -->
+                                <td>{{ lesson.course.title }}</td>
+                                <td>
+                                    <!-- Instructor Information -->
+                                    {% if lesson.course.instructor.title %}{{ lesson.course.instructor.title }} {% endif %}
+                                    {{ lesson.course.instructor.first_name }} {{ lesson.course.instructor.last_name }}
+                                </td>
+                                <!-- Creation Time -->
+                                <td>{{ lesson.created_at.strftime('%Y-%m-%d') }}</td>
+                                <td>
+                                    <!-- Content Type Badges -->
+                                    {% if lesson.content %}<span class="badge bg-info me-1">Text</span>{% endif %}
+                                    {% if lesson.video_url %}<span class="badge bg-warning me-1">Video</span>{% endif %}
+                                    {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
+                                    {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
+                                </td>
+                                <td>
+                                    <!-- Quiz Questions Number -->
+                                    {% if lesson.quiz %}
+                                        <span class="badge bg-secondary">{{ lesson.quiz.questions|length }} questions</span>
+                                    {% else %}
+                                        <span class="text-muted">No quiz</span>
+                                    {% endif %}
+                                </td>
+                                <!-- Action Buttons -->
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <!-- View Lesson Details Button -->
+                                        <a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id) }}" class="btn btn-info btn-sm">
+                                            <i class="fas fa-eye"></i> View
+                                        </a>
+                                        <!-- Approve Lesson Form with Confirmation Dialog -->
+                                        <form method="POST" action="{{ url_for('approve_lesson', lesson_id=lesson.id) }}" class="d-inline">
+                                            <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Approve this lesson?')">Approve</button>
+                                        </form>
+                                        <!-- Reject Lesson Form with Confirmation Dialog -->
+                                        <form method="POST" action="{{ url_for('reject_lesson', lesson_id=lesson.id) }}" class="d-inline">
+                                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Reject this lesson?')">Reject</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <!-- Success message when no pending lessons -->
+        <div class="alert alert-success">
+            <h5>No pending lesson approvals!</h5>
+            <p class="mb-0">All lesson applications have been processed.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

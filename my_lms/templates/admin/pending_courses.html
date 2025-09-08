@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}Pending Course Approvals - Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Pending Course Approvals</h2>
+            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+        </div>
+        <!-- Check if there are pending courses -->
+        {% if pending_courses %}
+        <div class="card">
+            <!-- Card header showing number of pending courses -->
+            <div class="card-header bg-info text-white">
+                <h5 class="card-title mb-0">
+                    Pending Course Requests ({{ pending_courses|length }})
+                </h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <!-- Pending Courses Data Table -->
+                    <table class="table table-hover table-striped mb-0">
+                        <!-- Table Header Row -->
+                        <thead class="table-light">
+                            <tr>
+                                <th>Course ID</th>
+                                <th>Course Title</th>
+                                <th>Instructor</th>
+                                <th>Credits</th>
+                                <th>Created</th>
+                                <th>Description</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <!-- Table Data Rows -->
+                        <tbody>
+                            <!-- Traverse all pending courses -->
+                            {% for course in pending_courses %}
+                            <tr>
+                                <!-- Course ID -->
+                                <td>{{ course.id }}</td>
+                                <!-- Course Title -->
+                                <td><strong>{{ course.title }}</strong></td>
+                                <td>
+                                    <!-- Instructor Information -->
+                                    {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
+                                    {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+                                    <br><small class="text-muted">@{{ course.instructor.username }}</small>
+                                </td>
+                                <td>
+                                    <!-- Course Credits -->
+                                    <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                                </td>
+                                <!-- Course Creation Date -->
+                                <td>{{ course.created_at.strftime('%Y-%m-%d') }}</td>
+                                <!-- Course Description -->
+                                <td>
+                                    {% if course.description %}
+                                        {{ course.description|truncate(50) }}
+                                    {% else %}
+                                        <span class="text-muted">No description</span>
+                                    {% endif %}
+                                </td>
+                                <!-- Action Buttons -->
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <!-- View Course Details Button -->
+                                        <a href="{{ url_for('view_pending_course', course_id=course.id) }}" class="btn btn-info btn-sm">
+                                            <i class="fas fa-eye"></i> View
+                                        </a>
+                                        <!-- Approve Course Form with Confirmation Dialog -->
+                                        <form method="POST" action="{{ url_for('approve_course', course_id=course.id) }}" class="d-inline">
+                                            <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Approve this course?')">Approve</button>
+                                        </form>
+                                        <!-- Reject Course Form with Confirmation Dialog -->
+                                        <form method="POST" action="{{ url_for('reject_course', course_id=course.id) }}" class="d-inline">
+                                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Reject this course?')">Reject</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-success">
+            <!-- Success message when no pending courses -->
+            <h5>No pending course approvals!</h5>
+            <p class="mb-0">All course applications have been processed.</p>
+        </div>
+        {% endif %}
+        <!-- Course Statistics Card -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Course Statistics</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <!-- Approved Courses Number -->
+                    <div class="col-md-3">
+                        <h4>{{ approved_course_count }}</h4>
+                        <p class="text-muted">Approved Courses</p>
+                    </div>
+                    <!-- Pending Courses Number -->
+                    <div class="col-md-3">
+                        <h4 class="text-info">{{ pending_courses|length }}</h4>
+                        <p class="text-muted">Pending Courses</p>
+                    </div>
+                    <!-- Rejected Courses Number -->
+                    <div class="col-md-3">
+                        <h4 class="text-danger">{{ rejected_course_count }}</h4>
+                        <p class="text-muted">Rejected Courses</p>
+                    </div>
+                    <!-- Total Courses Number -->
+                    <div class="col-md-3">
+                        <h4 class="text-primary">{{ total_course_count }}</h4>
+                        <p class="text-muted">Total Courses</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Quick Actions Card -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex">
+                    <!-- Review Pending Users Button -->
+                    <a href="{{ url_for('pending_approvals') }}" class="btn btn-outline-warning">
+                        <i class="fas fa-user-check"></i> Review Pending Users
+                    </a>
+                    <!-- Manage All Users Button -->
+                    <a href="{{ url_for('all_users') }}" class="btn btn-outline-success">
+                        <i class="fas fa-users"></i> Manage All Users
+                    </a>
+                     <!-- View Students Button -->
+                    <a href="{{ url_for('all_users') }}?role=student" class="btn btn-outline-info">
+                        <i class="fas fa-graduation-cap"></i> View Students
+                    </a>
+                    <!-- Manage Instructors Button -->
+                    <a href="{{ url_for('all_users') }}?role=instructor" class="btn btn-outline-primary">
+                        <i class="fas fa-chalkboard-teacher"></i> Manage Instructors
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

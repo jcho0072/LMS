@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Take Quiz - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+                <li class="breadcrumb-item active">Take Quiz</li>
+            </ol>
+        </nav>
+        <!-- Quiz information card -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h4 class="card-title mb-0">{{ lesson.quiz.title }}</h4>
+            </div>
+            <div class="card-body">
+                <!-- Quiz description -->
+                {% if lesson.quiz.description %}
+                <p class="card-text">{{ lesson.quiz.description }}</p>
+                {% endif %}
+                <!-- Quiz statistics -->
+                <div class="row text-center">
+                    <div class="col-md-4">
+                        <h5>{{ lesson.quiz.questions|length }}</h5>
+                        <small class="text-muted">Questions</small>
+                    </div>
+                    <div class="col-md-4">
+                        <h5>{{ total_points }}</h5>
+                        <small class="text-muted">Total Points</small>
+                    </div>
+                    <div class="col-md-4">
+                        <h5>
+                            <!-- Deadline status -->
+                            {% if lesson.deadline %}
+                                {% if lesson.deadline < now %}
+                                <span class="text-danger">Past Due</span>
+                                {% else %}
+                                <span class="text-success">Active</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-info">No Deadline</span>
+                            {% endif %}
+                        </h5>
+                        <small class="text-muted">Status</small>
+                    </div>
+                </div>
+                <!-- Deadline warning -->
+                {% if lesson.deadline %}
+                <div class="alert alert-{% if lesson.deadline < now %}danger{% else %}warning{% endif %} mt-3">
+                    <i class="fas fa-clock"></i>
+                    <strong>Deadline:</strong> {{ lesson.deadline.strftime('%Y-%m-%d %H:%M') }}
+                    {% if lesson.deadline < now %}
+                    - <strong>This quiz is past due</strong>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <!-- Quiz form -->
+        <form method="POST" action="{{ url_for('submit_quiz', lesson_id=lesson.id) }}">
+            <!-- Traverse all questions -->
+            {% for question in lesson.quiz.questions %}
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        Question {{ loop.index }} of {{ lesson.quiz.questions|length }}
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p class="fw-bold">{{ question.question_text }}</p>
+                    <!-- Multiple choice options -->
+                    {% if question.question_type == 'multiple_choice' %}
+                    <div class="options-container">
+                        {% for option in question.options %}
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" 
+                                   name="question_{{ question.id }}" 
+                                   id="option_{{ option.id }}" 
+                                   value="{{ option.id }}"
+                                   required>
+                            <label class="form-check-label" for="option_{{ option.id }}">
+                                {{ option.option_text }}
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <!-- True/false options -->
+                    {% elif question.question_type == 'true_false' %}
+                    <div class="options-container">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" 
+                                   name="question_{{ question.id }}" 
+                                   id="true_{{ question.id }}" 
+                                   value="true"
+                                   required>
+                            <label class="form-check-label" for="true_{{ question.id }}">
+                                True
+                            </label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" 
+                                   name="question_{{ question.id }}" 
+                                   id="false_{{ question.id }}" 
+                                   value="false"
+                                   required>
+                            <label class="form-check-label" for="false_{{ question.id }}">
+                                False
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+            <!-- Submit button and status information -->
+            <div class="card">
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <!-- Submit button -->
+                        <button type="submit" class="btn btn-primary btn-lg" 
+                                {% if lesson.deadline and lesson.deadline < now %}disabled{% endif %}
+                                {% if is_preview %}disabled{% endif %}>
+                            <i class="fas fa-paper-plane"></i>
+                            {% if is_preview %}Preview Mode (Submit Disabled){% else %}Submit Quiz{% endif %}
+                        </button>
+                        <!-- Deadline expired reminder -->
+                        {% if lesson.deadline and lesson.deadline < now %}
+                        <div class="alert alert-danger mt-2">
+                            <i class="fas fa-exclamation-circle"></i>
+                            This quiz is past the deadline and cannot be submitted.
+                        </div>
+                        {% endif %}
+                        <!-- Preview mode reminder -->
+                        {% if is_preview %}
+                        <div class="alert alert-info mt-2">
+                            <i class="fas fa-info-circle"></i>
+                            <strong>Instructor Preview Mode</strong> - Quiz submission is disabled. You are viewing this quiz as an instructor.
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

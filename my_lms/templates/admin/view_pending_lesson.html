@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Review Lesson: {{ lesson.title }} - Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('admin_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('pending_lessons') }}">Pending Lessons</a></li>
+                <li class="breadcrumb-item active">Review Lesson</li>
+            </ol>
+        </nav>
+        <!-- Page Title and Status Badge -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Review Lesson: {{ lesson.title }}</h2>
+            <span class="badge bg-warning">Pending Approval</span>
+        </div>
+        <!-- Lesson Details Card -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h4 class="card-title mb-0">Lesson Details</h4>
+            </div>
+            <div class="card-body">
+                <!-- Lesson Basic Information -->
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong>Title:</strong> {{ lesson.title }}</p>
+                        <p><strong>Course:</strong> {{ lesson.course.title }}</p>
+                        <p><strong>Instructor:</strong> 
+                            {% if lesson.course.instructor.title %}{{ lesson.course.instructor.title }} {% endif %}
+                            {{ lesson.course.instructor.first_name }} {{ lesson.course.instructor.last_name }}
+                        </p>
+                        <p><strong>Order:</strong> {{ lesson.order }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
+                        <p><strong>Status:</strong> <span class="badge bg-warning">{{ lesson.status }}</span></p>
+                        <p><strong>Lesson ID:</strong> {{ lesson.id }}</p>
+                        {% if lesson.deadline %}
+                        <p><strong>Deadline:</strong> {{ lesson.deadline|kltime }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <!-- Text Content -->
+                {% if lesson.content %}
+                <div class="mt-3">
+                    <strong>Text Content:</strong>
+                    <div class="border p-3 bg-light rounded mt-2">
+                        {{ lesson.content|safe }}
+                    </div>
+                </div>
+                {% endif %}
+                <!-- Video Link -->
+                {% if lesson.video_url %}
+                <div class="mt-3">
+                    <strong>Video URL:</strong>
+                    <div class="mt-2">
+                        <a href="{{ lesson.video_url }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                            <i class="fas fa-external-link-alt"></i> {{ lesson.video_url }}
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
+                <!-- File Attachment -->
+                {% if lesson.file_path %}
+                <div class="mt-3">
+                    <strong>File Attachment:</strong>
+                    <div class="card mt-2">
+                        <div class="card-body text-center">
+                            {% set file_extension = lesson.file_path.split('.')[-1].lower() %}
+                            {% if file_extension in ['pdf'] %}
+                                <i class="fas fa-file-pdf fa-3x text-danger mb-2"></i>
+                            {% elif file_extension in ['doc', 'docx'] %}
+                                <i class="fas fa-file-word fa-3x text-primary mb-2"></i>
+                            {% elif file_extension in ['ppt', 'pptx'] %}
+                                <i class="fas fa-file-powerpoint fa-3x text-warning mb-2"></i>
+                            {% elif file_extension in ['jpg', 'jpeg', 'png', 'gif'] %}
+                                <i class="fas fa-file-image fa-3x text-success mb-2"></i>
+                            {% else %}
+                                <i class="fas fa-file fa-3x text-secondary mb-2"></i>
+                            {% endif %}
+                            <!-- Display filename -->
+                            <h6 class="card-title">{{ lesson.file_path.split('/')[-1] }}</h6>
+                            <!-- File download link -->
+                            <a href="{{ url_for('admin_download_file', filename=lesson.file_path) }}" class="btn btn-primary" download>
+                                <i class="fas fa-download"></i> Download File
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+                <!-- Quiz Information Area -->
+                {% if lesson.quiz %}
+                <div class="mt-3">
+                    <strong>Quiz:</strong>
+                    <div class="card mt-2">
+                        <div class="card-body">
+                            <h6>{{ lesson.quiz.title }}</h6>
+                            {% if lesson.quiz.description %}
+                            <p class="mb-2">{{ lesson.quiz.description }}</p>
+                            {% endif %}
+                            <p class="mb-0">
+                                <span class="badge bg-primary">{{ lesson.quiz.questions|length }} questions</span>
+                            </p>
+                            <!-- View Quiz Details Button -->
+                            <div class="mt-2">
+                                <a href="{{ url_for('view_pending_lesson_quiz', lesson_id=lesson.id) }}" class="btn btn-info btn-sm">
+                                    <i class="fas fa-eye"></i> View Quiz Details
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <!-- Approval Actions Card -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Approval Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex justify-content-center">
+                    <!-- Approve Lesson Form -->
+                    <form method="POST" action="{{ url_for('approve_lesson', lesson_id=lesson.id) }}" class="me-2">
+                        <button type="submit" class="btn btn-success btn-lg" 
+                                onclick="return confirm('Approve this lesson?')">
+                            <i class="fas fa-check"></i> Approve Lesson
+                        </button>
+                    </form>
+                    <!-- Reject Lesson Form -->
+                    <form method="POST" action="{{ url_for('reject_lesson', lesson_id=lesson.id) }}" class="me-2">
+                        <button type="submit" class="btn btn-danger btn-lg" 
+                                onclick="return confirm('Reject this lesson?')">
+                            <i class="fas fa-times"></i> Reject Lesson
+                        </button>
+                    </form>
+                    <!-- Back to List Button -->
+                    <a href="{{ url_for('pending_lessons') }}" class="btn btn-secondary btn-lg">
+                        <i class="fas fa-arrow-left"></i> Back to List
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

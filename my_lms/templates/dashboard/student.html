@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard - LMS{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Student Dashboard</h2>
+            <span class="badge bg-success">Student Account</span>
+        </div>
+        <!-- Welcome message -->
+        <div class="alert alert-primary">
+            <p class="mb-1">Welcome, {% if current_user.title %}{{ current_user.title }} {% endif %}{{ current_user.full_name }}!</p>
+            <p class="mb-0">Email: {{ current_user.email }} | Username: {{ current_user.username }}</p>
+        </div>
+        <!-- Feature cards -->
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">My Courses</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="card-text">View and manage your enrolled courses, track your progress, and access course materials.</p>
+                        <a href="{{ url_for('student_my_courses') }}" class="btn btn-primary">View My Courses</a>
+                    </div>
+                </div>
+            </div>
+            <!-- My Courses card -->
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Browse Courses</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="card-text">Explore available courses and enroll in new ones to continue your learning journey.</p>
+                        <a href="{{ url_for('browse_courses') }}" class="btn btn-success">Browse Courses</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Browse Courses card -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex">
+                    <a href="{{ url_for('browse_courses') }}" class="btn btn-outline-primary">Browse Courses</a>
+                    <a href="{{ url_for('student_my_courses') }}" class="btn btn-outline-secondary">My Courses</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
