@@ -3,14 +3,18 @@
 {% block title %}Welcome to Learning Management System{% endblock %}
 
 {% block content %}
-<div class="container py-5">
+<div class="container py-2">
     <div class="row justify-content-center">
         <div class="col-lg-8 text-center">
             
             <!-- Logo / Header -->
-            <header class="mb-5">
+            <header class="mb-3">
+                <img src="{{ url_for('static', filename='images/lms_logo.png') }}" 
+                    alt="LMS Logo" 
+                    class="mb-4 lms-logo"
+                    style="max-width: 250px; width: 100%; height: auto;">
                 <h1 class="display-4 text-dark fw-bold">
-                    <i class="fas fa-graduation-cap me-2"></i>Learning Management System
+                    Learning Management System
                 </h1>
             </header>
 
