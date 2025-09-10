@@ -4,104 +4,131 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item active">My Courses</li>
-            </ol>
-        </nav>
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <!-- Page title -->
-            <h2>My Enrolled Courses</h2>
-            <!-- Browse more courses button -->
-            <a href="{{ url_for('browse_courses') }}" class="btn btn-primary">Browse More Courses</a>
-        </div>
-        <!-- Check if there are courses with approved lessons -->
-        {% if courses_with_approved_lessons %}
-        <div class="row">
-            <!-- Traverse all enrolled courses -->
-            {% for enrollment, course, approved_lessons_count in courses_with_approved_lessons %}
-            <div class="col-md-6 col-lg-4 mb-4">
-                <div class="card h-100">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">{{ course.title }}</h5>
-                    </div>
-                    <div class="card-body">
-                        <!-- Instructor information -->
-                        <p class="card-text">
-                            <strong>Instructor:</strong> 
-                            {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
-                            {{ course.instructor.first_name }} {{ course.instructor.last_name }}
-                        </p>
-                        <!-- Course description -->
-                        <p class="card-text">{{ course.description|truncate(100) if course.description else 'No description provided.' }}</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <!-- Credits information -->
-                            <span class="badge bg-primary">{{ course.credits }} Credits</span>
-                            <!-- Enrollment time -->
-                            <small class="text-muted">Enrolled: {{ enrollment.enrolled_at.strftime('%Y-%m-%d') }}</small>
-                        </div>
-                        <!-- Available lessons number display -->
-                        {% if approved_lessons_count > 0 %}
-                        <div class="mt-2">
-                            <small class="text-muted">
-                                <i class="fas fa-book text-primary"></i>
-                                {{ approved_lessons_count }} lesson(s) available
-                            </small>
-                        </div>
-                        {% endif %}
-                    </div>
-                    <div class="card-footer bg-transparent">
-                        <div class="d-grid gap-2">
-                            <!-- View lessons button -->
-                            <a href="{{ url_for('view_course_lessons', course_id=course.id) }}" class="btn btn-outline-primary btn-sm">
-                                View Lessons
-                                <!-- Lessons number badge -->
-                                {% if approved_lessons_count > 0 %}
-                                <span class="badge bg-primary ms-1">{{ approved_lessons_count }}</span>
-                                {% endif %}
-                            </a>
-                            <!-- Drop course form -->
-                            <form method="POST" action="{{ url_for('drop_course', course_id=course.id) }}">
-                                <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Are you sure you want to drop this course?')">Drop Course</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        <!-- Credit summary card -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Credit Summary</h5>
-            </div>
-            <div class="card-body">
-                <!-- Credit statistics information -->
-                <div class="row text-center">
-                    <div class="col-md-4">
-                        <h3>{{ courses_with_approved_lessons|length }}</h3>
-                        <p class="text-muted">Courses Enrolled</p>
-                    </div>
-                    <div class="col-md-4">
-                        <h3>{{ total_credits }}</h3>
-                        <p class="text-muted">Total Credits</p>
-                    </div>
-                    <div class="col-md-4">
-                        <h3>{{ average_credits }}</h3>
-                        <p class="text-muted">Average per Course</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <!-- Not enrolled in any courses reminder -->
-        <div class="alert alert-info">
-            <h5>Not enrolled in any courses!</h5>
-            <p class="mb-0">You haven't enrolled in any courses yet. <a href="{{ url_for('browse_courses') }}">Browse available courses</a> to get started.</p>
-        </div>
-        {% endif %}
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('student_dashboard') }}" class="text-decoration-none">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item active">My Courses</li>
+      </ol>
+    </nav>
+
+    <!-- Header + CTA -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">My Enrolled Courses</h2>
+      <a href="{{ url_for('browse_courses') }}"
+         class="btn btn-outline-primary rounded-pill shadow text-dark">
+        Browse More Courses
+      </a>
     </div>
+
+    {% if courses_with_approved_lessons %}
+      <div class="row">
+        {% for enrollment, course, approved_lessons_count in courses_with_approved_lessons %}
+        <div class="col-md-6 col-lg-4 mb-4">
+          <div class="card h-100 shadow-sm border-0 rounded-4">
+            <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+              <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
+            </div>
+
+            <div class="card-body">
+              <p class="mb-2 text-muted">
+                <strong class="text-dark">Instructor:</strong>
+                {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
+                {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+              </p>
+
+              <p class="text-muted">
+                {{ course.description|truncate(100) if course.description else 'No description provided.' }}
+              </p>
+
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                <small class="text-muted">Enrolled: {{ enrollment.enrolled_at.strftime('%Y-%m-%d') }}</small>
+              </div>
+
+              {% if approved_lessons_count > 0 %}
+              <div class="mt-2">
+                <small class="text-muted">
+                  <i class="fas fa-book text-primary"></i>
+                  {{ approved_lessons_count }} lesson(s) available
+                </small>
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="card-footer bg-transparent border-0">
+              <div class="d-grid gap-2">
+                <a href="{{ url_for('view_course_lessons', course_id=course.id) }}"
+                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                  View Lessons
+                  {% if approved_lessons_count > 0 %}
+                    <span class="badge bg-primary ms-1">{{ approved_lessons_count }}</span>
+                  {% endif %}
+                </a>
+
+                <form method="POST" action="{{ url_for('drop_course', course_id=course.id) }}" class="m-0">
+                  <button type="submit"
+                          class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
+                          onclick="return confirm('Are you sure you want to drop this course?')">
+                    Drop Course
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Credit summary -->
+      <div class="card mt-4 shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
+          <h5 class="card-title mb-0 fw-semibold text-dark">Credit Summary</h5>
+        </div>
+        <div class="card-body">
+          <div class="row text-center">
+            <div class="col-md-4 mb-3 mb-md-0">
+              <div class="card bg-white shadow-sm border-0 rounded-3">
+                <div class="card-body">
+                  <div class="display-6 fw-bold text-dark">{{ courses_with_approved_lessons|length }}</div>
+                  <p class="text-muted mb-0">Courses Enrolled</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4 mb-3 mb-md-0">
+              <div class="card bg-white shadow-sm border-0 rounded-3">
+                <div class="card-body">
+                  <div class="display-6 fw-bold text-dark">{{ total_credits }}</div>
+                  <p class="text-muted mb-0">Total Credits</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card bg-white shadow-sm border-0 rounded-3">
+                <div class="card-body">
+                  <div class="display-6 fw-bold text-dark">{{ average_credits }}</div>
+                  <p class="text-muted mb-0">Average per Course</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    {% else %}
+      <div class="alert alert-light border shadow-sm rounded-4">
+        <h5 class="mb-1 text-dark">Not enrolled in any courses</h5>
+        <p class="mb-0 text-muted">
+          You haven’t enrolled in any courses yet.
+          <a href="{{ url_for('browse_courses') }}" class="text-decoration-underline">Browse available courses</a> to get started.
+        </p>
+      </div>
+    {% endif %}
+
+  </div>
 </div>
 {% endblock %}

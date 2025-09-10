@@ -4,170 +4,172 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item active">{{ course.title }}</li>
-            </ol>
-        </nav>
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <!-- Page title -->
-            <h2>{{ course.title }} - Lessons</h2>
-            <!-- Credits information -->
-            <span class="badge bg-primary">{{ course.credits }} Credits</span>
-        </div>
-        <!-- Instructor information reminder -->
-        <div class="alert alert-info">
-            <strong>Instructor:</strong> 
-            {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
-            {{ course.instructor.first_name }} {{ course.instructor.last_name }}
-        </div>
-        <!-- Check if lessons exist -->
-        {% if lessons %}
-        <div class="card">
-            <div class="card-header">
-                <!-- Lessons list title -->
-                <h5 class="card-title mb-0">Course Lessons ({{ lessons|length }})</h5>
-            </div>
-            <div class="card-body p-0">
-                <div class="list-group list-group-flush">
-                    <!-- Traverse all lessons -->
-                    {% for lesson in lessons %}
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="flex-grow-1">
-                                <h6 class="mb-1">
-                                    <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
-                                    {{ lesson.title }}
-                                </h6>
-                                <!-- Content type badges -->
-                                <p class="mb-1 text-muted">
-                                    {% if lesson.content %}
-                                    <span class="badge bg-info me-1">Text</span>
-                                    {% endif %}
-                                    {% if lesson.video_url %}
-                                    <span class="badge bg-warning me-1">Video</span>
-                                    {% endif %}
-                                    {% if lesson.file_path %}
-                                    <span class="badge bg-success me-1">File</span>
-                                    {% endif %}
-                                    {% if lesson.quiz %}
-                                    <span class="badge bg-primary me-1">Quiz</span>
-                                    {% endif %}
-                                </p>
-                                <!-- Deadline information -->
-                                {% if lesson.deadline %}
-                                <div class="mt-2">
-                                    <strong>Deadline:</strong> 
-                                    <span class="{% if lesson.deadline < now %}text-danger{% else %}text-success{% endif %}">
-                                        {{ lesson.deadline|kltime }}
-                                        {% if lesson.deadline < now %}
-                                        <span class="badge bg-danger">Past Due</span>
-                                        {% else %}
-                                        <span class="badge bg-success">Active</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                {% endif %}
-                                <!-- Creation time -->
-                                <small class="text-muted">Created: {{ lesson.created_at|kltime }}</small>
-                            </div>
-                            <div class="btn-group btn-group-sm">
-                                <!-- View lesson button -->
-                                <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}" class="btn btn-primary">
-                                    View Lesson
-                                </a>
-                                {% if lesson.quiz %}
-                                    {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
-                                    {% if submission %}
-                                    <!-- View quiz results button -->
-                                    <a href="{{ url_for('quiz_results', submission_id=submission.id) }}" class="btn btn-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %}">
-                                        Results ({{ submission.score }}%)
-                                    </a>
-                                    {% else %}
-                                    <!-- Take quiz button -->
-                                    <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}" class="btn btn-outline-primary">
-                                        Take Quiz
-                                    </a>
-                                    {% endif %}
-                                {% endif %}
-                                <!-- Deadline status -->
-                                {% if lesson.deadline %}
-                                <span class="btn btn-outline-{% if lesson.deadline < now %}danger{% else %}warning{% endif %}">
-                                    <i class="fas fa-clock"></i>
-                                </span>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-        <!-- Deadline summary card -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Deadline Summary</h5>
-            </div>
-            <div class="card-body">
-                {% set upcoming_deadlines = lessons|selectattr('deadline')|selectattr('deadline', 'ge', now)|list %}
-                {% set past_deadlines = lessons|selectattr('deadline')|selectattr('deadline', 'lt', now)|list %}
-                <!-- Statistics display -->
-                <div class="row text-center">
-                    <div class="col-md-3">
-                        <h3>{{ lessons|selectattr('deadline')|list|length }}</h3>
-                        <p class="text-muted">Lessons with Deadlines</p>
-                    </div>
-                    <div class="col-md-3">
-                        <h3 class="text-success">{{ upcoming_deadlines|length }}</h3>
-                        <p class="text-muted">Upcoming Deadlines</p>
-                    </div>
-                    <div class="col-md-3">
-                        <h3 class="text-danger">{{ past_deadlines|length }}</h3>
-                        <p class="text-muted">Past Due</p>
-                    </div>
-                    <div class="col-md-3">
-                        <h3 class="text-info">{{ lessons|selectattr('quiz')|list|length }}</h3>
-                        <p class="text-muted">Quizzes</p>
-                    </div>
-                </div>
-                <!-- Next deadline reminder -->
-                {% if upcoming_deadlines %}
-                <div class="mt-3">
-                    <h6>Next Deadline:</h6>
-                    {% set next_deadline = upcoming_deadlines|sort(attribute='deadline')|first %}
-                    <div class="alert alert-warning">
-                        <strong>{{ next_deadline.title }}</strong><br>
-                        Due: {{ next_deadline.deadline|kltime }}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-        {% else %}
-        <!-- No lessons reminder -->
-        <div class="alert alert-info">
-            <h5>No lessons available!</h5>
-            <p class="mb-0">The instructor hasn't added any lessons to this course yet.</p>
-        </div>
-        {% endif %}
-        <!-- Bottom action buttons -->
-        <div class="card mt-4">
-            <div class="card-body text-center">
-                <div class="d-grid gap-2 d-md-flex justify-content-center">
-                    <!-- Back to my courses button -->
-                    <a href="{{ url_for('student_my_courses') }}" class="btn btn-secondary">
-                        <i class="fas fa-arrow-left"></i> Back to My Courses
-                    </a>
-                    <!-- Return to dashboard button -->
-                    <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-primary">
-                        <i class="fas fa-tachometer-alt"></i> Return to Dashboard
-                    </a>
-                </div>
-            </div>
-        </div>
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item active">{{ course.title }}</li>
+      </ol>
+    </nav>
+
+    <!-- Title / credits -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">{{ course.title }} - Lessons</h2>
+      <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
     </div>
+
+    <!-- Instructor -->
+    <div class="alert alert-light border shadow-sm rounded-4">
+      <strong class="text-dark">Instructor:</strong>
+      {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
+      {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+    </div>
+
+    {% if lessons %}
+      <!-- Lessons list -->
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+          <h5 class="card-title mb-0 fw-semibold text-dark">Course Lessons ({{ lessons|length }})</h5>
+        </div>
+
+        <div class="card-body p-0">
+          <div class="list-group list-group-flush">
+            {% for lesson in lessons %}
+              <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1 fw-semibold text-dark">
+                      <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
+                      {{ lesson.title }}
+                    </h6>
+
+                    <!-- Content type badges -->
+                    <p class="mb-1 text-muted">
+                      {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
+                      {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
+                      {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
+                      {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
+                    </p>
+
+                    <!-- Deadline -->
+                    {% if lesson.deadline %}
+                      <div class="mt-1">
+                        <strong>Deadline:</strong>
+                        <span class="ms-1">
+                          <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %} rounded-pill">
+                            {{ lesson.deadline|kltime }}
+                            {% if lesson.deadline < now %}· Past Due{% else %}· Active{% endif %}
+                          </span>
+                        </span>
+                      </div>
+                    {% endif %}
+
+                    <small class="text-muted d-block mt-1">Created: {{ lesson.created_at|kltime }}</small>
+                  </div>
+
+                  <!-- Actions -->
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
+                       class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                      View Lesson
+                    </a>
+
+                    {% if lesson.quiz %}
+                      {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
+                      {% if submission %}
+                        <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
+                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark">
+                          Results ({{ submission.score }}%)
+                        </a>
+                      {% else %}
+                        {% if not (lesson.deadline and lesson.deadline < now) %}
+                          <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}"
+                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+                            Take Quiz
+                          </a>
+                        {% endif %}
+                      {% endif %}
+                    {% endif %}
+
+                    {% if lesson.deadline %}
+                      <span class="btn btn-outline-{% if lesson.deadline < now %}danger{% else %}warning{% endif %} btn-sm rounded-pill" title="Deadline status">
+                        <i class="fas fa-clock"></i>
+                      </span>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Deadline summary -->
+      <div class="card shadow-sm border-0 rounded-4 mt-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
+          <h5 class="card-title mb-0 fw-semibold text-dark">Deadline Summary</h5>
+        </div>
+        <div class="card-body">
+          {% set upcoming_deadlines = lessons|selectattr('deadline')|selectattr('deadline', 'ge', now)|list %}
+          {% set past_deadlines = lessons|selectattr('deadline')|selectattr('deadline', 'lt', now)|list %}
+
+          <div class="row text-center">
+            <div class="col-md-3">
+              <h3 class="mb-0">{{ lessons|selectattr('deadline')|list|length }}</h3>
+              <p class="text-muted">Lessons with Deadlines</p>
+            </div>
+            <div class="col-md-3">
+              <h3 class="mb-0 text-success">{{ upcoming_deadlines|length }}</h3>
+              <p class="text-muted">Upcoming Deadlines</p>
+            </div>
+            <div class="col-md-3">
+              <h3 class="mb-0 text-danger">{{ past_deadlines|length }}</h3>
+              <p class="text-muted">Past Due</p>
+            </div>
+            <div class="col-md-3">
+              <h3 class="mb-0 text-info">{{ lessons|selectattr('quiz')|list|length }}</h3>
+              <p class="text-muted">Quizzes</p>
+            </div>
+          </div>
+
+          {% if upcoming_deadlines %}
+            <div class="mt-3">
+              <h6 class="fw-semibold text-dark">Next Deadline:</h6>
+              {% set next_deadline = upcoming_deadlines|sort(attribute='deadline')|first %}
+              <div class="alert alert-warning rounded-4 mb-0">
+                <strong>{{ next_deadline.title }}</strong><br>
+                Due: {{ next_deadline.deadline|kltime }}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="alert alert-info shadow-sm rounded-4">
+        <h5 class="mb-1 text-dark">No lessons available!</h5>
+        <p class="mb-0 text-muted">The instructor hasn’t added any lessons to this course yet.</p>
+      </div>
+    {% endif %}
+
+    <!-- Bottom actions -->
+    <div class="card shadow-sm border-0 rounded-4 mt-4">
+      <div class="card-body text-center">
+        <div class="d-grid gap-2 d-md-flex justify-content-center">
+          <a href="{{ url_for('student_my_courses') }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            <i class="fas fa-arrow-left me-1"></i> Back to My Courses
+          </a>
+          <a href="{{ url_for('student_dashboard') }}"
+             class="btn btn-outline-primary rounded-pill shadow text-dark">
+            <i class="fas fa-tachometer-alt me-1"></i> Return to Dashboard
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 {% endblock %}

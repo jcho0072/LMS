@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+.venv/
+
+# SQLite database
+*.sqlite
+
+# VS Code
+.vscode/
+
+# MacOS system files
+.DS_Store

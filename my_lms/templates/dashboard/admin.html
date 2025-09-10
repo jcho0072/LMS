@@ -4,193 +4,215 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>Administrator Dashboard</h2>
-            <span class="badge bg-danger">Admin Account</span>
-        </div>
-        
-        <div class="alert alert-primary">
-            <p class="mb-1">Welcome, {% if current_user.title %}{{ current_user.title }} {% endif %}{{ current_user.full_name }}!</p>
-            <p class="mb-0">Email: {{ current_user.email }} | Username: {{ current_user.username }}</p>
-        </div>
-        <!-- First Row: User-related Cards -->
-        <div class="row">
-            <!-- Pending User Approvals Card -->
-            <div class="col-md-4 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-warning">
-                        <h5 class="card-title mb-0 text-white">Pending User Approvals</h5>
-                    </div>
-                    <div class="card-body">
-                        <h3 class="card-text">{{ pending_count }}</h3>
-                        <p class="card-text">User accounts awaiting review.</p>
-                        <a href="{{ url_for('pending_approvals') }}" class="btn btn-warning btn-sm">Review User Requests</a>
-                    </div>
-                </div>
-            </div>
-            <!-- Students Card -->
-            <div class="col-md-4 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-success">
-                        <h5 class="card-title mb-0 text-white">Students</h5>
-                    </div>
-                    <div class="card-body">
-                        <h3 class="card-text">{{ student_count }}</h3>
-                        <p class="card-text">Approved student accounts.</p>
-                        <a href="{{ url_for('all_users') }}?role=student" class="btn btn-success btn-sm">View Students</a>
-                    </div>
-                </div>
-            </div>
-            <!-- Instructors Card -->
-            <div class="col-md-4 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-primary">
-                        <h5 class="card-title mb-0 text-white">Instructors</h5>
-                    </div>
-                    <div class="card-body">
-                        <h3 class="card-text">{{ instructor_count }}</h3>
-                        <p class="card-text">Approved instructors.</p>
-                        <a href="{{ url_for('all_users') }}?role=instructor" class="btn btn-primary btn-sm">Manage Instructors</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Second Row: Course and Lesson related Cards -->
-        <div class="row">
-            <!-- Pending Course Approvals Card -->
-            <div class="col-md-6 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-info">
-                        <h5 class="card-title mb-0 text-white">Pending Course Approvals</h5>
-                    </div>
-                    <div class="card-body">
-                        <h3 class="card-text">{{ pending_course_count }}</h3>
-                        <p class="card-text">Courses awaiting approval.</p>
-                        <a href="{{ url_for('pending_courses') }}" class="btn btn-info btn-sm">Review Courses</a>
-                    </div>
-                </div>
-            </div>
-            <!-- Pending Lesson Approvals Card -->
-            <div class="col-md-6 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-warning">
-                        <h5 class="card-title mb-0 text-white">Pending Lesson Approvals</h5>
-                    </div>
-                    <div class="card-body">
-                        <h3 class="card-text">{{ pending_lesson_count }}</h3>
-                        <p class="card-text">Lessons awaiting approval.</p>
-                        <a href="{{ url_for('pending_lessons') }}" class="btn btn-warning btn-sm">Review Lessons</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Quick Stats Summary -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="card-title mb-0">System Overview</h5>
-            </div>
-            <div class="card-body">
-                <!-- First Row: User Statistics -->
-                <div class="row text-center mb-4">
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-warning">{{ pending_count }}</h4>
-                                <p class="text-muted">Pending Users</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-success">{{ total_users }}</h4>
-                                <p class="text-muted">Total Users</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-info">{{ student_count }}</h4>
-                                <p class="text-muted">Students</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-primary">{{ instructor_count }}</h4>
-                                <p class="text-muted">Instructors</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <!-- Second Row: Course and Lesson Statistics -->
-                <div class="row text-center">
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-info">{{ pending_course_count }}</h4>
-                                <p class="text-muted">Pending Courses</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-danger">{{ approved_course_count }}</h4>
-                                <p class="text-muted">Approved Courses</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-warning">{{ pending_lesson_count }}</h4>
-                                <p class="text-muted">Pending Lessons</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h4 class="text-success">{{ total_lesson_count }}</h4>
-                                <p class="text-muted">Total Lessons</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Quick Actions -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Quick Actions</h5>
-            </div>
-            <div class="card-body">
-                <div class="d-grid gap-2 d-md-flex">
-                    <a href="{{ url_for('pending_approvals') }}" class="btn btn-outline-warning">
-                        <i class="fas fa-user-check"></i> Review Pending Users
-                    </a>
-                    <a href="{{ url_for('pending_courses') }}" class="btn btn-outline-info">
-                        <i class="fas fa-book"></i> Review Pending Courses
-                    </a>
-                    <a href="{{ url_for('pending_lessons') }}" class="btn btn-outline-warning">
-                        <i class="fas fa-file-alt"></i> Review Pending Lessons
-                    </a>
-                    <a href="{{ url_for('all_users') }}" class="btn btn-outline-success">
-                        <i class="fas fa-users"></i> Manage All Users
-                    </a>
-                    <a href="{{ url_for('all_users') }}?role=student" class="btn btn-outline-info">
-                        <i class="fas fa-graduation-cap"></i> View Students
-                    </a>
-                    <a href="{{ url_for('all_users') }}?role=instructor" class="btn btn-outline-primary">
-                        <i class="fas fa-chalkboard-teacher"></i> Manage Instructors
-                    </a>
-                </div>
-            </div>
-        </div>
+  <div class="col-12">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Administrator Dashboard</h2>
+      <span class="badge bg-danger rounded-pill">Admin Account</span>
     </div>
+
+    <!-- Welcome / identity -->
+    <div class="alert alert-light border shadow-sm">
+      <p class="mb-1 text-dark">
+        Welcome, {% if current_user.title %}{{ current_user.title }} {% endif %}{{ current_user.full_name }}!
+      </p>
+      <p class="mb-0 text-muted">Email: {{ current_user.email }} &nbsp;|&nbsp; Username: {{ current_user.username }}</p>
+    </div>
+
+    <!-- First Row: User-related Cards -->
+    <div class="row">
+      <!-- Pending User Approvals -->
+      <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #f7c948;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">Pending User Approvals</h5>
+          </div>
+          <div class="card-body">
+            <div class="display-6 fw-bold text-dark">{{ pending_count }}</div>
+            <p class="text-muted mb-3">User accounts awaiting review.</p>
+            <a href="{{ url_for('pending_approvals') }}" class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-user-check me-1"></i> Review User Requests
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Students -->
+      <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #198754;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">Students</h5>
+          </div>
+          <div class="card-body">
+            <div class="display-6 fw-bold text-dark">{{ student_count }}</div>
+            <p class="text-muted mb-3">Approved student accounts.</p>
+            <a href="{{ url_for('all_users') }}?role=student" class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-user-graduate me-1"></i> View Students
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructors -->
+      <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #0d6efd;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">Instructors</h5>
+          </div>
+          <div class="card-body">
+            <div class="display-6 fw-bold text-dark">{{ instructor_count }}</div>
+            <p class="text-muted mb-3">Approved instructors.</p>
+            <a href="{{ url_for('all_users') }}?role=instructor" class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-chalkboard-teacher me-1"></i> Manage Instructors
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Second Row: Course & Lesson related -->
+    <div class="row">
+      <!-- Pending Course Approvals -->
+      <div class="col-md-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #0dcaf0;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">Pending Course Approvals</h5>
+          </div>
+          <div class="card-body">
+            <div class="display-6 fw-bold text-dark">{{ pending_course_count }}</div>
+            <p class="text-muted mb-3">Courses awaiting approval.</p>
+            <a href="{{ url_for('pending_courses') }}" class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-book me-1"></i> Review Courses
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pending Lesson Approvals -->
+      <div class="col-md-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #f7c948;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">Pending Lesson Approvals</h5>
+          </div>
+          <div class="card-body">
+            <div class="display-6 fw-bold text-dark">{{ pending_lesson_count }}</div>
+            <p class="text-muted mb-3">Lessons awaiting approval.</p>
+            <a href="{{ url_for('pending_lessons') }}" class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-file-alt me-1"></i> Review Lessons
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- System Overview -->
+    <div class="card mt-4 shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0 fw-semibold text-dark">System Overview</h5>
+      </div>
+      <div class="card-body">
+        <div class="row text-center mb-4">
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-warning">{{ pending_count }}</div>
+                <p class="text-muted mb-0">Pending Users</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-success">{{ total_users }}</div>
+                <p class="text-muted mb-0">Total Users</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-info">{{ student_count }}</div>
+                <p class="text-muted mb-0">Students</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-primary">{{ instructor_count }}</div>
+                <p class="text-muted mb-0">Instructors</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row text-center">
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-info">{{ pending_course_count }}</div>
+                <p class="text-muted mb-0">Pending Courses</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-danger">{{ approved_course_count }}</div>
+                <p class="text-muted mb-0">Approved Courses</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 mb-3 mb-md-0">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-warning">{{ pending_lesson_count }}</div>
+                <p class="text-muted mb-0">Pending Lessons</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card bg-white shadow-sm border-0 rounded-3">
+              <div class="card-body">
+                <div class="display-6 fw-bold text-success">{{ total_lesson_count }}</div>
+                <p class="text-muted mb-0">Total Lessons</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card mt-4 shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0 fw-semibold text-dark">Quick Actions</h5>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2 d-md-flex flex-wrap">
+          <a href="{{ url_for('pending_approvals') }}" class="btn btn-outline-warning rounded-pill shadow text-dark">
+            <i class="fas fa-user-check me-1"></i> Review Pending Users
+          </a>
+          <a href="{{ url_for('pending_courses') }}" class="btn btn-outline-info rounded-pill shadow text-dark">
+            <i class="fas fa-book me-1"></i> Review Pending Courses
+          </a>
+          <a href="{{ url_for('pending_lessons') }}" class="btn btn-outline-warning rounded-pill shadow text-dark">
+            <i class="fas fa-file-alt me-1"></i> Review Pending Lessons
+          </a>
+          <a href="{{ url_for('all_users') }}" class="btn btn-outline-success rounded-pill shadow text-dark">
+            <i class="fas fa-users me-1"></i> Manage All Users
+          </a>
+          <a href="{{ url_for('all_users') }}?role=student" class="btn btn-outline-info rounded-pill shadow text-dark">
+            <i class="fas fa-graduation-cap me-1"></i> View Students
+          </a>
+          <a href="{{ url_for('all_users') }}?role=instructor" class="btn btn-outline-primary rounded-pill shadow text-dark">
+            <i class="fas fa-chalkboard-teacher me-1"></i> Manage Instructors
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 {% endblock %}

@@ -4,68 +4,91 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>Instructor Dashboard</h2>
-            <span class="badge bg-info">Instructor Account</span>
-        </div>
-        <div class="alert alert-primary">
-            <p class="mb-1">Welcome, {% if current_user.title %}{{ current_user.title }} {% endif %}{{ current_user.full_name }}!</p>
-            <p class="mb-0">Email: {{ current_user.email }} | Username: {{ current_user.username }}</p>
-            <!-- Pending approval status reminder -->
-            {% if current_user.status == 'pending' %}
-            <div class="alert alert-warning mt-2 mb-0">
-                <strong>Status: Pending Approval</strong> - Your instructor account is awaiting administrator approval.
-                You will be able to create courses once your account is approved.
-            </div>
-            <!-- Approved status reminder -->
-            {% elif current_user.status == 'approved' %}
-            <div class="alert alert-success mt-2 mb-0">
-                <strong>Status: Approved</strong> - Your instructor account is active and you can now create courses.
-            </div>
-            <!-- Rejected status reminder -->
-            {% elif current_user.status == 'rejected' %}
-            <div class="alert alert-danger mt-2 mb-0">
-                <strong>Status: Rejected</strong> - Your instructor application has been rejected. Please contact administration.
-            </div>
-            {% endif %}
-        </div>
-        {% if current_user.status == 'approved' %}
-        <div class="row">
-            <!-- My Courses Card -->
-            <div class="col-md-6 mb-4">
-                <div class="card h-100">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">My Courses</h5>
-                    </div>
-                    <div class="card-body">
-                        <p class="card-text">Manage the courses you teach. Create new courses, view existing ones, and manage student enrollments.</p>
-                        <a href="{{ url_for('my_courses') }}" class="btn btn-primary">View My Courses</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Quick Actions -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Quick Actions</h5>
-            </div>
-            <div class="card-body">
-                <div class="d-grid gap-2 d-md-flex">
-                    <!-- Create Course button -->
-                    <a href="{{ url_for('create_course') }}" class="btn btn-outline-primary">Create Course</a>
-                    <!-- My Courses button -->
-                    <a href="{{ url_for('my_courses') }}" class="btn btn-outline-secondary">My Courses</a>
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <div class="alert alert-info">
-            <!-- Reminder for pending accounts -->
-            <h5>Account Pending Approval</h5>
-            <p class="mb-0">Your instructor account is currently under review. Once approved by an administrator, you will have access to all instructor features including course creation and student management.</p>
-        </div>
-        {% endif %}
+  <div class="col-12">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Instructor Dashboard</h2>
+      <span class="badge bg-info rounded-pill text-dark">Instructor Account</span>
     </div>
+
+    <!-- Welcome / status -->
+    <div class="alert alert-light border shadow-sm">
+      <p class="mb-1 text-dark">
+        Welcome, {% if current_user.title %}{{ current_user.title }} {% endif %}{{ current_user.full_name }}!
+      </p>
+      <p class="mb-0 text-muted">
+        Email: {{ current_user.email }} &nbsp;|&nbsp; Username: {{ current_user.username }}
+      </p>
+
+      {% if current_user.status == 'pending' %}
+        <div class="alert alert-warning mt-3 mb-0 rounded-3">
+          <strong>Status: Pending Approval</strong> — Your instructor account is awaiting administrator approval.
+          You’ll be able to create courses once approved.
+        </div>
+      {% elif current_user.status == 'approved' %}
+        <div class="alert alert-success mt-3 mb-0 rounded-3">
+          <strong>Status: Approved</strong> — Your instructor account is active. You can create and manage courses.
+        </div>
+      {% elif current_user.status == 'rejected' %}
+        <div class="alert alert-danger mt-3 mb-0 rounded-3">
+          <strong>Status: Rejected</strong> — Your application was rejected. Please contact an administrator.
+        </div>
+      {% endif %}
+    </div>
+
+    {% if current_user.status == 'approved' %}
+    <!-- Main cards -->
+    <div class="row">
+      <!-- My Courses -->
+      <div class="col-md-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #0d6efd;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">My Courses</h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              Manage the courses you teach. Create new courses, view existing ones, and manage enrollments.
+            </p>
+            <a href="{{ url_for('my_courses') }}"
+               class="btn btn-outline-primary rounded-pill shadow text-dark">
+              View My Courses
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card mt-2 shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0 fw-semibold text-dark">Quick Actions</h5>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2 d-md-flex flex-wrap">
+          <a href="{{ url_for('create_course') }}"
+             class="btn btn-outline-primary rounded-pill shadow text-dark">
+            Create Course
+          </a>
+          <a href="{{ url_for('my_courses') }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            My Courses
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
+    <!-- Pending / blocked state -->
+    <div class="alert alert-info shadow-sm rounded-4">
+      <h5 class="mb-2 text-dark">Account Pending Approval</h5>
+      <p class="mb-0 text-muted">
+        Your instructor account is under review. Once approved by an administrator,
+        you’ll have access to course creation and student management.
+      </p>
+    </div>
+    {% endif %}
+
+  </div>
 </div>
 {% endblock %}

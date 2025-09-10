@@ -4,200 +4,216 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-10">
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
-                <li class="breadcrumb-item active">{{ lesson.title }}</li>
-            </ol>
-        </nav>
-        <!-- Preview mode warning -->
-        {% if is_preview and lesson.status == 'pending' %}
-        <div class="alert alert-warning">
-            <i class="fas fa-eye"></i>
-            <strong>Preview Mode</strong> - This lesson is pending administrator approval. Students cannot see this content until it is approved.
+  <div class="col-md-10">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+        <li class="breadcrumb-item active">{{ lesson.title }}</li>
+      </ol>
+    </nav>
+
+    <!-- Preview mode warning -->
+    {% if is_preview and lesson.status == 'pending' %}
+    <div class="alert alert-warning rounded-4 shadow-sm">
+      <i class="fas fa-eye me-1"></i>
+      <strong>Preview Mode</strong> — This lesson is pending administrator approval. Students cannot see this content until it is approved.
+    </div>
+    {% endif %}
+
+    <!-- Lesson container -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <h4 class="card-title mb-0 fw-semibold text-dark">{{ lesson.title }}</h4>
+      </div>
+
+      <div class="card-body">
+
+        <!-- Top meta + actions -->
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="badge bg-secondary">Order: {{ lesson.order }}</span>
+
+            {% if lesson.deadline %}
+              <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning text-dark{% endif %}">
+                Deadline: {{ lesson.deadline|kltime }}
+              </span>
+            {% endif %}
+
+            <span class="badge
+              {% if lesson.status == 'approved' %} bg-success
+              {% elif lesson.status == 'pending' %} bg-warning text-dark
+              {% else %} bg-danger {% endif %}">
+              Status: {{ lesson.status|title }}
+            </span>
+          </div>
+
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}"
+               class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">Edit</a>
+            <form method="POST" action="{{ url_for('delete_lesson', lesson_id=lesson.id) }}" class="m-0">
+              <button type="submit"
+                      class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
+                      onclick="return confirm('Delete this lesson?')">
+                Delete
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Text Content -->
+        {% if lesson.content %}
+        <div class="mb-4">
+          <h5 class="fw-semibold text-dark">Text Content</h5>
+          <div class="border rounded-4 p-3 bg-light">
+            {{ lesson.content|safe }}
+          </div>
         </div>
         {% endif %}
-        <div class="card mb-4">
-            <div class="card-header bg-primary text-white">
-                <h4 class="card-title mb-0">{{ lesson.title }}</h4>
+
+        <!-- Video Content -->
+        {% if lesson.video_url %}
+        <div class="mb-4">
+          <h5 class="fw-semibold text-dark">Video Lesson</h5>
+          <div class="ratio ratio-16x9">
+            {% if 'youtube.com' in lesson.video_url or 'youtu.be' in lesson.video_url %}
+              <iframe
+                src="{{ lesson.video_url|replace('watch?v=', 'embed/')|replace('youtu.be/', 'youtube.com/embed/') }}"
+                class="rounded"
+                allowfullscreen
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
+              </iframe>
+            {% else %}
+              <video controls class="w-100 rounded">
+                <source src="{{ lesson.video_url }}" type="video/mp4">
+                Your browser does not support the video tag.
+              </video>
+            {% endif %}
+          </div>
+          <div class="mt-2">
+            <a href="{{ lesson.video_url }}" target="_blank"
+               class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+              <i class="fas fa-external-link-alt me-1"></i> Open video link
+            </a>
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- File Download -->
+        {% if lesson.file_path %}
+        <div class="mb-4">
+          <h5 class="fw-semibold text-dark">Downloadable File</h5>
+          <div class="card shadow-sm border-0 rounded-4">
+            <div class="card-body text-center">
+              {% set file_extension = lesson.file_path.split('.')[-1].lower() %}
+              {% if file_extension in ['pdf'] %}
+                <i class="fas fa-file-pdf fa-3x text-danger mb-2"></i>
+              {% elif file_extension in ['doc', 'docx'] %}
+                <i class="fas fa-file-word fa-3x text-primary mb-2"></i>
+              {% elif file_extension in ['ppt', 'pptx'] %}
+                <i class="fas fa-file-powerpoint fa-3x text-warning mb-2"></i>
+              {% elif file_extension in ['jpg', 'jpeg', 'png', 'gif'] %}
+                <i class="fas fa-file-image fa-3x text-success mb-2"></i>
+              {% else %}
+                <i class="fas fa-file fa-3x text-secondary mb-2"></i>
+              {% endif %}
+              <h6 class="card-title">{{ lesson.file_path.split('/')[-1] }}</h6>
+              <a href="{{ url_for('download_file', filename=lesson.file_path) }}"
+                 class="btn btn-outline-primary rounded-pill shadow text-dark">
+                <i class="fas fa-download me-1"></i> Download File
+              </a>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Quiz -->
+        {% if lesson.quiz %}
+        <div class="mb-4">
+          <h5 class="fw-semibold text-dark">Quiz</h5>
+          <div class="card shadow-sm border-0 rounded-4">
+            <div class="card-header bg-white border-0">
+              <h6 class="card-title mb-0 fw-semibold text-dark">{{ lesson.quiz.title }}</h6>
             </div>
             <div class="card-body">
-                <!-- Lesson info header -->
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div>
-                        <!-- Order badge -->
-                        <span class="badge bg-secondary">Order: {{ lesson.order }}</span>
-                        <!-- Deadline badge -->
-                        {% if lesson.deadline %}
-                        <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning{% endif %} ms-2">
-                            Deadline: {{ lesson.deadline|kltime }}
-                        </span>
-                        {% endif %}
-                        <!-- Status badge -->
-                        <span class="badge 
-                            {% if lesson.status == 'approved' %}bg-success
-                            {% elif lesson.status == 'pending' %}bg-warning
-                            {% else %}bg-danger{% endif %} ms-2">
-                            Status: {{ lesson.status|title }}
-                        </span>
-                    </div>
-                    <div>
-                        <!-- Action buttons -->
-                        <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}" 
-                           class="btn btn-outline-primary btn-sm">Edit</a>
-                        <form method="POST" action="{{ url_for('delete_lesson', lesson_id=lesson.id) }}" class="d-inline">
-                            <button type="submit" class="btn btn-outline-danger btn-sm" 
-                                    onclick="return confirm('Delete this lesson?')">Delete</button>
-                        </form>
-                    </div>
-                </div>
-                <!-- Text Content -->
-                {% if lesson.content %}
-                <div class="mb-4">
-                    <h5>Text Content</h5>
-                    <div class="border p-3 bg-light">
-                        {{ lesson.content|safe }}
-                    </div>
-                </div>
-                {% endif %}
-                <!-- Video Content -->
-                {% if lesson.video_url %}
-                <div class="mb-4">
-                    <h5>Video Lesson</h5>
-                    <div class="ratio ratio-16x9">
-                        {% if 'youtube.com' in lesson.video_url or 'youtu.be' in lesson.video_url %}
-                            <iframe src="{{ lesson.video_url|replace('watch?v=', 'embed/')|replace('youtu.be/', 'youtube.com/embed/') }}" 
-                                    allowfullscreen class="rounded" 
-                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
-                            </iframe>
-                        {% else %}
-                            <video controls class="w-100 rounded">
-                                <source src="{{ lesson.video_url }}" type="video/mp4">
-                                Your browser does not support the video tag.
-                            </video>
-                        {% endif %}
-                    </div>
-                    <div class="mt-2">
-                        <a href="{{ lesson.video_url }}" target="_blank" class="btn btn-outline-primary btn-sm">
-                            <i class="fas fa-external-link-alt"></i> Open video link
-                        </a>
-                    </div>
-                </div>
-                {% endif %}
-                <!-- File Download -->
-                {% if lesson.file_path %}
-                <div class="mb-4">
-                    <h5>Downloadable File</h5>
-                    <div class="card">
-                        <div class="card-body text-center">
-                            {% set file_extension = lesson.file_path.split('.')[-1].lower() %}
-                            {% if file_extension in ['pdf'] %}
-                                <i class="fas fa-file-pdf fa-3x text-danger mb-2"></i>
-                            {% elif file_extension in ['doc', 'docx'] %}
-                                <i class="fas fa-file-word fa-3x text-primary mb-2"></i>
-                            {% elif file_extension in ['ppt', 'pptx'] %}
-                                <i class="fas fa-file-powerpoint fa-3x text-warning mb-2"></i>
-                            {% elif file_extension in ['jpg', 'jpeg', 'png', 'gif'] %}
-                                <i class="fas fa-file-image fa-3x text-success mb-2"></i>
-                            {% else %}
-                                <i class="fas fa-file fa-3x text-secondary mb-2"></i>
-                            {% endif %}
-                            <h6 class="card-title">{{ lesson.file_path.split('/')[-1] }}</h6>
-                            <a href="{{ url_for('download_file', filename=lesson.file_path) }}" class="btn btn-primary" download>
-                                <i class="fas fa-download"></i> Download File
-                            </a>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-                <!-- Quiz -->
-                {% if lesson.quiz %}
-                <div class="mb-4">
-                    <h5>Quiz</h5>
-                    <div class="card">
-                        <div class="card-header">
-                            <h6 class="card-title mb-0">{{ lesson.quiz.title }}</h6>
-                        </div>
-                        <div class="card-body">
-                            {% if lesson.quiz.description %}
-                            <p class="card-text">{{ lesson.quiz.description }}</p>
-                            {% endif %}
-                            <p class="card-text">
-                                <strong>{{ lesson.quiz.questions|length }} questions</strong>
-                            </p>
-                            <!-- Quiz action buttons -->
-                            <div class="d-flex gap-2">
-                                <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}" class="btn btn-primary btn-sm">
-                                    <i class="fas fa-cog"></i> Manage Quiz
-                                </a>
-                                <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}" class="btn btn-outline-secondary btn-sm" target="_blank">
-                                    <i class="fas fa-eye"></i> Preview Quiz
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-                <!-- Lesson Metadata -->
-                <div class="card mt-4">
-                    <div class="card-header">
-                        <h6 class="card-title mb-0">Lesson Details</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <!-- Creation info and course info -->
-                            <div class="col-md-6">
-                                <p><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
-                                <p><strong>Course:</strong> {{ lesson.course.title }}</p>
-                            </div>
-                            <div class="col-md-6">
-                                <!-- Content type badges -->
-                                <p><strong>Content Types:</strong>
-                                    {% if lesson.content %}<span class="badge bg-info me-1">Text</span>{% endif %}
-                                    {% if lesson.video_url %}<span class="badge bg-warning me-1">Video</span>{% endif %}
-                                    {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
-                                    {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
-                                </p>
-                                <!-- Deadline status -->
-                                {% if lesson.deadline %}
-                                <p><strong>Status:</strong> 
-                                    <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %}">
-                                        {% if lesson.deadline < now %}Past Due{% else %}Active{% endif %}
-                                    </span>
-                                </p>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+              {% if lesson.quiz.description %}
+                <p class="text-muted">{{ lesson.quiz.description }}</p>
+              {% endif %}
+              <p class="mb-3"><strong>{{ lesson.quiz.questions|length }} questions</strong></p>
+              <div class="d-flex gap-2">
+                <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}"
+                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-cog me-1"></i> Manage Quiz
+                </a>
+                <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}" target="_blank"
+                   class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-eye me-1"></i> Preview Quiz
+                </a>
+              </div>
             </div>
+          </div>
         </div>
-        <div class="card">
-            <!-- Bottom action buttons card -->
-            <div class="card-body text-center">
-                <div class="d-grid gap-2 d-md-flex justify-content-center">
-                    <!-- Back button -->
-                    <a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}" class="btn btn-secondary">
-                        <i class="fas fa-arrow-left"></i> Back to Lessons
-                    </a>
-                    <!-- Edit button -->
-                    <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}" 
-                       class="btn btn-primary">
-                        <i class="fas fa-edit"></i> Edit Lesson
-                    </a>
-                    {% if lesson.quiz %}
-                    <!-- Quiz management button -->
-                    <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}" class="btn btn-info">
-                        <i class="fas fa-question-circle"></i> Manage Quiz
-                    </a>
-                    {% endif %}
-                </div>
+        {% endif %}
+
+        <!-- Lesson Metadata -->
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-header bg-white border-0">
+            <h6 class="card-title mb-0 fw-semibold text-dark">Lesson Details</h6>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <div class="col-md-6">
+                <p class="mb-1"><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
+                <p class="mb-0"><strong>Course:</strong> {{ lesson.course.title }}</p>
+              </div>
+              <div class="col-md-6">
+                <p class="mb-1"><strong>Content Types:</strong>
+                  {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
+                  {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
+                  {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
+                  {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
+                </p>
+                {% if lesson.deadline %}
+                <p class="mb-0"><strong>Status:</strong>
+                  <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %}">
+                    {% if lesson.deadline < now %}Past Due{% else %}Active{% endif %}
+                  </span>
+                </p>
+                {% endif %}
+              </div>
             </div>
+          </div>
         </div>
+
+      </div>
     </div>
+
+    <!-- Bottom actions -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-body text-center">
+        <div class="d-grid gap-2 d-md-flex justify-content-center">
+          <a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            <i class="fas fa-arrow-left me-1"></i> Back to Lessons
+          </a>
+          <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}"
+             class="btn btn-outline-primary rounded-pill shadow text-dark">
+            <i class="fas fa-edit me-1"></i> Edit Lesson
+          </a>
+          {% if lesson.quiz %}
+          <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}"
+             class="btn btn-outline-info rounded-pill shadow text-dark">
+            <i class="fas fa-question-circle me-1"></i> Manage Quiz
+          </a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 {% endblock %}

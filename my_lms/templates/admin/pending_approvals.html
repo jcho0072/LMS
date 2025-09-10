@@ -4,83 +4,91 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <!-- Page Header and Back Button -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>Pending User Approvals</h2>
-            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
-        </div>
-        <!-- Check if there are pending users -->
-        {% if pending_users %}
-        <div class="card">
-            <!-- Card header showing number of pending users -->
-            <div class="card-header bg-warning">
-                <h5 class="card-title mb-0 text-white">
-                    Pending Requests ({{ pending_users|length }})
-                </h5>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover table-striped mb-0">
-                        <!-- Table Header Row -->
-                        <thead class="table-light">
-                            <tr>
-                                <th>Name</th>
-                                <th>Username</th>
-                                <th>Email</th>
-                                <th>Role</th>
-                                <th>Title</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <!-- Table Data Rows -->
-                        <tbody>
-                            <!-- Traverse all pending users -->
-                            {% for user in pending_users %}
-                            <tr>
-                                <td>
-                                    <!-- Display user full name including title -->
-                                    {% if user.title %}{{ user.title }} {% endif %}
-                                    {{ user.first_name }} {{ user.last_name }}
-                                </td>
-                                <td>{{ user.username }}</td>
-                                <td>{{ user.email }}</td>
-                                <td>
-                                    <!-- Display badge with different colors based on user roles -->
-                                    <span class="badge 
-                                        {% if user.role == 'admin' %}bg-danger
-                                        {% elif user.role == 'instructor' %}bg-info
-                                        {% else %}bg-success{% endif %}">
-                                        {{ user.role }}
-                                    </span>
-                                </td>
-                                <td>{{ user.title or 'N/A' }}</td>
-                                <td>
-                                    <div class="btn-group btn-group-sm">
-                                        <!-- Approve user form with confirmation dialog -->
-                                        <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="d-inline">
-                                            <button type="submit" class="btn btn-success" onclick="return confirm('Approve this user?')">Approve</button>
-                                        </form>
-                                        <!-- Reject user form with confirmation dialog -->
-                                        <form method="POST" action="{{ url_for('reject_user', user_id=user.id) }}" class="d-inline">
-                                            <button type="submit" class="btn btn-danger" onclick="return confirm('Reject this user application?')">Reject</button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <div class="alert alert-success">
-            <h5>No pending approvals!</h5>
-            <!-- Message when no pending users -->
-            <p class="mb-0">All user applications have been processed.</p>
-        </div>
-        {% endif %}
+  <div class="col-12">
+
+    <!-- Page Header + Back -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Pending User Approvals</h2>
+      <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+        ← Back to Dashboard
+      </a>
     </div>
+
+    {% if pending_users %}
+    <div class="card shadow-sm border-0 rounded-4">
+      <!-- Clean header, count as badge; light accent via top border -->
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center"
+           style="border-top:4px solid #f7c948;">
+        <h5 class="mb-0 fw-semibold text-dark">Pending Requests</h5>
+        <span class="badge rounded-pill bg-warning text-dark">{{ pending_users|length }}</span>
+      </div>
+
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Name</th>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Title</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for user in pending_users %}
+              <tr>
+                <td>
+                  {% if user.title %}{{ user.title }} {% endif %}
+                  {{ user.first_name }} {{ user.last_name }}
+                </td>
+                <td>{{ user.username }}</td>
+                <td>{{ user.email }}</td>
+                <td>
+                  <span class="badge
+                    {% if user.role == 'admin' %} bg-danger
+                    {% elif user.role == 'instructor' %} bg-info
+                    {% else %} bg-success {% endif %}">
+                    {{ user.role }}
+                  </span>
+                </td>
+                <td>{{ user.title or 'N/A' }}</td>
+                <td class="text-end">
+                  <div class="d-inline-flex gap-2">
+                    <!-- Approve -->
+                    <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="m-0">
+                      <button type="submit"
+                              class="btn btn-outline-success btn-sm rounded-pill shadow-sm text-dark"
+                              onclick="return confirm('Approve this user?')">
+                        <i class="fas fa-check me-1"></i> Approve
+                      </button>
+                    </form>
+                    <!-- Reject -->
+                    <form method="POST" action="{{ url_for('reject_user', user_id=user.id) }}" class="m-0">
+                      <button type="submit"
+                              class="btn btn-outline-danger btn-sm rounded-pill shadow-sm text-dark"
+                              onclick="return confirm('Reject this user application?')">
+                        <i class="fas fa-times me-1"></i> Reject
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
+    <div class="alert alert-light border shadow-sm rounded-4">
+      <h5 class="mb-1 text-dark">No pending approvals</h5>
+      <p class="mb-0 text-muted">All user applications have been processed.</p>
+    </div>
+    {% endif %}
+
+  </div>
 </div>
 {% endblock %}
