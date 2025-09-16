@@ -10,8 +10,14 @@
     <nav aria-label="breadcrumb" class="mb-4">
       <ol class="breadcrumb mb-0">
         <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('admin_dashboard') }}">Dashboard</a></li>
+        {% if from_course and course_id %}
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('pending_courses') }}">Pending Courses</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('view_pending_course', course_id=course_id) }}">Review Course</a></li>
+        <li class="breadcrumb-item active">Review Lesson</li>
+        {% else %}
         <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('pending_lessons') }}">Pending Lessons</a></li>
         <li class="breadcrumb-item active">Review Lesson</li>
+        {% endif %}
       </ol>
     </nav>
 
@@ -31,16 +37,11 @@
         <div class="row">
           <div class="col-md-6">
             <p class="mb-1"><strong>Title:</strong> {{ lesson.title }}</p>
-            <p class="mb-1"><strong>Course:</strong> {{ lesson.course.title }}</p>
-            <p class="mb-1">
-              <strong>Instructor:</strong>
-              {% if lesson.course.instructor.title %}{{ lesson.course.instructor.title }} {% endif %}
-              {{ lesson.course.instructor.first_name }} {{ lesson.course.instructor.last_name }}
-            </p>
+            <p class="mb-1"><strong>Instructor:</strong> {{ lesson.instructor.full_name }}</p>
+            <p class="mb-1"><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
             <p class="mb-0"><strong>Order:</strong> {{ lesson.order }}</p>
           </div>
           <div class="col-md-6">
-            <p class="mb-1"><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
             <p class="mb-1"><strong>Status:</strong> <span class="badge bg-warning text-dark">{{ lesson.status }}</span></p>
             <p class="mb-1"><strong>Lesson ID:</strong> {{ lesson.id }}</p>
             {% if lesson.deadline %}
@@ -48,6 +49,15 @@
             {% endif %}
           </div>
         </div>
+
+        {% if lesson.description %}
+          <div class="mt-4">
+            <h6 class="fw-semibold text-dark mb-2">Description</h6>
+            <div class="border rounded-4 p-3 bg-light">
+              {{ lesson.description }}
+            </div>
+          </div>
+        {% endif %}
 
         {% if lesson.content %}
           <div class="mt-4">
@@ -106,7 +116,7 @@
                 {% endif %}
                 <p class="mb-0"><span class="badge bg-primary">{{ lesson.quiz.questions|length }} questions</span></p>
                 <div class="mt-2">
-                  <a href="{{ url_for('view_pending_lesson_quiz', lesson_id=lesson.id) }}"
+                  <a href="{{ url_for('view_pending_lesson_quiz', lesson_id=lesson.id, from_course=from_course, course_id=course_id) }}"
                      class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                     <i class="fas fa-eye me-1"></i> View Quiz Details
                   </a>
@@ -119,6 +129,7 @@
     </div>
 
     <!-- Approval actions -->
+    {% if not from_course %}
     <div class="card shadow-sm border-0 rounded-4">
       <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
         <h5 class="card-title mb-0 fw-semibold text-dark">Approval Actions</h5>
@@ -148,7 +159,22 @@
         </div>
       </div>
     </div>
-
+    {% else %}
+    <!-- Navigation only when viewing from course -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
+        <h5 class="card-title mb-0 fw-semibold text-dark">Navigation</h5>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2 d-md-flex justify-content-center">
+          <a href="{{ url_for('view_pending_course', course_id=course_id) }}"
+             class="btn btn-outline-secondary btn-lg rounded-pill shadow text-dark">
+            <i class="fas fa-arrow-left me-1"></i> Back to Course
+          </a>
+        </div>
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

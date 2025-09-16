@@ -9,7 +9,7 @@
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
                 <li class="breadcrumb-item active">Quiz Results</li>
             </ol>
         </nav>
@@ -99,7 +99,7 @@
             <div class="card-body text-center">
                 <div class="d-grid gap-2 d-md-flex justify-content-center">
                     <!-- Back to lessons button -->
-                    <a href="{{ url_for('view_course_lessons', course_id=lesson.course.id) }}" class="btn btn-primary">
+                    <a href="{{ url_for('view_course_lessons', course_id=course_id) }}" class="btn btn-primary">
                         <i class="fas fa-arrow-left"></i> Back to Lessons
                     </a>
                     <!-- My courses button -->

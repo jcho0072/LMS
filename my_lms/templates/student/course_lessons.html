@@ -48,10 +48,10 @@
 
                     <!-- Content type badges -->
                     <p class="mb-1 text-muted">
-                      {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
-                      {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
-                      {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
-                      {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
+                      {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                      {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                      {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                      {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
                     </p>
 
                     <!-- Deadline -->
@@ -150,7 +150,7 @@
     {% else %}
       <div class="alert alert-info shadow-sm rounded-4">
         <h5 class="mb-1 text-dark">No lessons available!</h5>
-        <p class="mb-0 text-muted">The instructor hasn’t added any lessons to this course yet.</p>
+        <p class="mb-0 text-muted">The instructor hasn't added any lessons to this course yet.</p>
       </div>
     {% endif %}
 

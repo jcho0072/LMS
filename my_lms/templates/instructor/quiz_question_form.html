@@ -9,8 +9,8 @@
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
                 <li class="breadcrumb-item"><a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}">Manage Quiz</a></li>
                 <li class="breadcrumb-item active">{% if question %}Edit{% else %}Add{% endif %} Question</li>
             </ol>

@@ -16,171 +16,145 @@
       </ol>
     </nav>
 
-    <!-- Title + Add -->
+    <!-- Title -->
     <div class="d-flex justify-content-between align-items-center mb-4">
       <h2 class="fw-bold text-dark mb-0">Lessons: {{ course.title }}</h2>
-      <a href="{{ url_for('create_edit_lesson', course_id=course.id) }}"
-         class="btn btn-outline-primary rounded-pill shadow text-dark">
-        <i class="fas fa-plus me-1"></i> Add New Lesson
-      </a>
     </div>
 
-    {% if lessons %}
-      <!-- Lessons list -->
-      <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center"
-             style="border-top:4px solid #0d6efd;">
-          <h5 class="mb-0 fw-semibold text-dark">Course Lessons</h5>
-          <span class="badge bg-light text-dark rounded-pill">{{ lessons|length }}</span>
-        </div>
-
-        <div class="card-body p-0">
-          <div class="list-group list-group-flush">
-            {% for lesson in lessons %}
-            <div class="list-group-item">
-              <div class="d-flex justify-content-between align-items-start">
-                <div class="flex-grow-1 pe-3">
-                  <h6 class="mb-1">
-                    <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
-                    <span class="fw-semibold text-dark">{{ lesson.title }}</span>
-                    <span class="badge
-                      {% if lesson.status == 'approved' %} bg-success
-                      {% elif lesson.status == 'pending' %} bg-warning text-dark
-                      {% else %} bg-danger {% endif %} ms-2">
-                      {{ lesson.status|title }}
-                    </span>
-                  </h6>
-
-                  <p class="mb-1 text-muted">
-                    {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
-                    {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
-                    {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
-                    {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
-                  </p>
-
-                  {% if lesson.deadline %}
-                  <div class="mt-1">
-                    <strong>Deadline:</strong>
-                    <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %}">
-                      {{ lesson.deadline|kltime }}
-                      {% if lesson.deadline < now %}
-                        (Past Due)
-                      {% else %}
-                        (Active)
-                      {% endif %}
-                    </span>
-                  </div>
-                  {% endif %}
-
-                  <small class="text-muted d-block mt-1">
-                    Created: {{ lesson.created_at|kltime }}
-                  </small>
-                </div>
-
-                <div class="d-flex gap-2">
-                  <!-- View (goes to different pages depending on status) -->
-                  <a href="{% if lesson.status == 'approved' %}{{ url_for('view_lesson', lesson_id=lesson.id) }}{% else %}{{ url_for('preview_pending_lesson', lesson_id=lesson.id) }}{% endif %}"
-                     class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
-                    View
-                  </a>
-
-                  <!-- Edit (allowed for pending/approved) -->
-                  <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}"
-                     class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark {% if lesson.status not in ['pending', 'approved'] %}disabled{% endif %}">
-                    Edit
-                  </a>
-
-                  <!-- Delete -->
-                  <form method="POST" action="{{ url_for('delete_lesson', lesson_id=lesson.id) }}" class="m-0">
-                    <button type="submit"
-                            class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
-                            onclick="return confirm('Delete this lesson?')">
-                      Delete
-                    </button>
-                  </form>
-                </div>
-              </div>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
+    <!-- Assigned Lessons -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center"
+           style="border-top:4px solid #0d6efd;">
+        <h5 class="mb-0 fw-semibold text-dark">Assigned Lessons</h5>
+        <span class="badge bg-light text-dark rounded-pill">{{ lessons|length }}</span>
       </div>
 
-      <!-- Lesson Statistics -->
-      <div class="card mt-4 shadow-sm border-0 rounded-4">
-        <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
-          <h5 class="mb-0 fw-semibold text-dark">Lesson Statistics</h5>
-        </div>
-        <div class="card-body">
-          <div class="row text-center mb-3">
-            <div class="col-md-3 mb-3 mb-md-0">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-dark">{{ lessons|length }}</div>
-                  <p class="text-muted mb-0">Total Lessons</p>
+      <div class="card-body p-0">
+        {% if lessons %}
+        <div class="list-group list-group-flush">
+          {% for lesson in lessons %}
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="flex-grow-1 pe-3">
+                <h6 class="mb-1">
+                  <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
+                  <span class="fw-semibold text-dark">{{ lesson.title }}</span>
+                  <span class="badge
+                    {% if lesson.status == 'approved' %} bg-success
+                    {% elif lesson.status == 'pending' %} bg-warning text-dark
+                    {% else %} bg-danger {% endif %} ms-2">
+                    {{ lesson.status|title }}
+                  </span>
+                </h6>
+
+                <p class="mb-1 text-muted">
+                  {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                  {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                  {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                  {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                </p>
+
+                {% if lesson.deadline %}
+                <div class="mt-1">
+                  <strong>Deadline:</strong>
+                  <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %}">
+                    {{ lesson.deadline|kltime }}
+                    {% if lesson.deadline < now %}
+                      (Past Due)
+                    {% else %}
+                      (Active)
+                    {% endif %}
+                  </span>
                 </div>
+                {% endif %}
+
+                <small class="text-muted d-block mt-1">
+                  Created: {{ lesson.created_at|kltime }}
+                </small>
               </div>
-            </div>
-            <div class="col-md-3 mb-3 mb-md-0">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-primary">{{ lessons|selectattr('deadline')|list|length }}</div>
-                  <p class="text-muted mb-0">With Deadlines</p>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-3 mb-3 mb-md-0">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-success">{{ lessons|selectattr('deadline')|selectattr('deadline', 'ge', now)|list|length }}</div>
-                  <p class="text-muted mb-0">Active Deadlines</p>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-danger">{{ lessons|selectattr('deadline')|selectattr('deadline', 'lt', now)|list|length }}</div>
-                  <p class="text-muted mb-0">Past Due</p>
-                </div>
+
+              <div class="d-flex gap-2">
+                <!-- View -->
+                <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
+                   class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-eye me-1"></i>View
+                </a>
+
+                <!-- Remove from Course -->
+                <form method="POST" action="{{ url_for('remove_lesson_from_course', course_id=course.id, lesson_id=lesson.id) }}" class="m-0">
+                  <button type="submit"
+                          class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
+                          onclick="return confirm('Remove this lesson from the course?')">
+                    <i class="fas fa-minus me-1"></i>Remove
+                  </button>
+                </form>
               </div>
             </div>
           </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="p-4 text-center">
+          <i class="fas fa-book-open fa-3x text-muted mb-3"></i>
+          <h5 class="text-muted">No Lessons Assigned</h5>
+          <p class="text-muted">Add lessons from your available lessons below.</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
 
-          <div class="row text-center">
-            <div class="col-md-4 mb-3 mb-md-0">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-success">{{ lessons|selectattr('status', 'equalto', 'approved')|list|length }}</div>
-                  <p class="text-muted mb-0">Approved Lessons</p>
-                </div>
+    <!-- Available Lessons to Add -->
+    {% if available_lessons %}
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #28a745;">
+        <h5 class="mb-0 fw-semibold text-dark">Available Lessons to Add</h5>
+        <small class="text-muted">These are your approved lessons that can be added to this course.</small>
+      </div>
+
+      <div class="card-body p-0">
+        <div class="list-group list-group-flush">
+          {% for lesson in available_lessons %}
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="flex-grow-1 pe-3">
+                <h6 class="mb-1">
+                  <span class="fw-semibold text-dark">{{ lesson.title }}</span>
+                  <span class="badge bg-success ms-2">Approved</span>
+                </h6>
+
+                <p class="mb-1 text-muted">
+                  {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                  {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                  {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                  {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                </p>
+
+                <small class="text-muted d-block mt-1">
+                  Created: {{ lesson.created_at|kltime }}
+                </small>
               </div>
-            </div>
-            <div class="col-md-4 mb-3 mb-md-0">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-warning">{{ lessons|selectattr('status', 'equalto', 'pending')|list|length }}</div>
-                  <p class="text-muted mb-0">Pending Lessons</p>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="card bg-white shadow-sm border-0 rounded-3">
-                <div class="card-body">
-                  <div class="display-6 fw-bold text-danger">{{ lessons|selectattr('status', 'equalto', 'rejected')|list|length }}</div>
-                  <p class="text-muted mb-0">Rejected Lessons</p>
-                </div>
+
+              <div class="d-flex gap-2">
+                <!-- Preview -->
+                <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
+                   class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-eye me-1"></i>Preview
+                </a>
+
+                <!-- Add to Course -->
+                <form method="POST" action="{{ url_for('add_lesson_to_course', course_id=course.id, lesson_id=lesson.id) }}" class="m-0">
+                  <button type="submit"
+                          class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+                    <i class="fas fa-plus me-1"></i>Add to Course
+                  </button>
+                </form>
               </div>
             </div>
           </div>
+          {% endfor %}
         </div>
       </div>
-
-    {% else %}
-      <div class="alert alert-light border shadow-sm rounded-4">
-        <h5 class="mb-1 text-dark">No lessons yet</h5>
-        <p class="mb-0 text-muted">This course doesn’t have any lessons yet. Click “Add New Lesson” to create your first one.</p>
-      </div>
+    </div>
     {% endif %}
 
     <!-- Quick Actions -->
@@ -190,10 +164,6 @@
       </div>
       <div class="card-body">
         <div class="d-grid gap-2 d-md-flex flex-wrap">
-          <a href="{{ url_for('create_edit_lesson', course_id=course.id) }}"
-             class="btn btn-outline-primary rounded-pill shadow text-dark">
-            <i class="fas fa-plus me-1"></i> Add New Lesson
-          </a>
           <a href="{{ url_for('view_course', course_id=course.id) }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             <i class="fas fa-arrow-left me-1"></i> Back to Course

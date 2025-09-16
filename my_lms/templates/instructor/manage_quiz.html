@@ -8,9 +8,8 @@
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
                 <li class="breadcrumb-item active">Manage Quiz</li>
             </ol>
         </nav>
@@ -21,6 +20,15 @@
             <!-- Quiz identifier -->
             <span class="badge bg-info">Quiz Lesson</span>
         </div>
+        
+        <!-- Warning message if no questions -->
+        {% if lesson.quiz and lesson.quiz.questions|length == 0 %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <strong>Quiz Incomplete!</strong> You must add at least one question before you can complete the quiz setup. The "Back to Lesson" button will be enabled once you add questions.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endif %}
         <!-- Check if quiz exists -->
         {% if lesson.quiz %}
         <div class="card mb-4">
@@ -35,7 +43,7 @@
                 <!-- Quiz information -->
                 <p class="card-text">
                     <strong>{{ lesson.quiz.questions|length }} questions</strong> • 
-                    Created: {{ lesson.quiz.created_at.strftime('%Y-%m-%d') }}
+                    Created: {{ lesson.quiz.created_at|kltime }}
                 </p>
             </div>
         </div>
@@ -124,14 +132,16 @@
                     <a href="{{ url_for('add_quiz_question', lesson_id=lesson.id) }}" class="btn btn-primary">
                         <i class="fas fa-plus"></i> Add Question
                     </a>
-                    <!-- Edit lesson button -->
-                    <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}" class="btn btn-secondary">
-                        <i class="fas fa-edit"></i> Edit Lesson
-                    </a>
                     <!-- Back button -->
-                    <a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}" class="btn btn-info">
-                        <i class="fas fa-arrow-left"></i> Back to Lessons
+                    {% if lesson.quiz and lesson.quiz.questions|length > 0 %}
+                    <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}" class="btn btn-info">
+                        <i class="fas fa-check-circle"></i> Update & Return to Lesson
                     </a>
+                    {% else %}
+                    <button class="btn btn-info" disabled title="Please add at least one question before completing the quiz">
+                        <i class="fas fa-check-circle"></i> Update & Return to Lesson
+                    </button>
+                    {% endif %}
                 </div>
             </div>
         </div>

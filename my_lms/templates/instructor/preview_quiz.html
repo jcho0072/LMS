@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Preview Quiz: {{ lesson.quiz.title }} - Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
+                <li class="breadcrumb-item active">Preview Quiz</li>
+            </ol>
+        </nav>
+        <!-- Page title and status badge -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Preview Quiz: {{ lesson.quiz.title }}</h2>
+            <span class="badge bg-info">Instructor Preview</span>
+        </div>
+        <!-- Quiz details card -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h4 class="card-title mb-0">Quiz Details</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong>Quiz Title:</strong> {{ lesson.quiz.title }}</p>
+                        <p><strong>Lesson:</strong> {{ lesson.title }}</p>
+                        <p><strong>Instructor:</strong> {{ lesson.instructor.full_name }}</p>
+                        <p><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong>Quiz Created:</strong> {{ lesson.quiz.created_at|kltime }}</p>
+                        <p><strong>Total Questions:</strong> <span class="badge bg-primary">{{ lesson.quiz.questions|length }}</span></p>
+                        <p><strong>Lesson Status:</strong> 
+                            <span class="badge {% if lesson.status == 'approved' %}bg-success{% elif lesson.status == 'pending' %}bg-warning{% else %}bg-danger{% endif %}">
+                                {{ lesson.status|title }}
+                            </span>
+                        </p>
+                    </div>
+                </div>
+                <!-- Quiz description -->
+                {% if lesson.quiz.description %}
+                <div class="mt-3">
+                    <strong>Description:</strong>
+                    <div class="border p-3 bg-light rounded mt-2">
+                        {{ lesson.quiz.description }}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <!-- Quiz questions section -->
+        {% if lesson.quiz.questions %}
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Quiz Questions ({{ lesson.quiz.questions|length }})</h5>
+            </div>
+            <div class="card-body">
+                <!-- Traverse all questions -->
+                {% for question in lesson.quiz.questions %}
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h6 class="card-title mb-0">
+                            Question {{ loop.index }} 
+                            <span class="badge bg-info">{{ question.question_type|replace('_', ' ')|title }}</span>
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="fw-bold">{{ question.question_text }}</p>
+                        <!-- Display options -->
+                        {% if question.options %}
+                        <div class="options-container mt-3">
+                            <strong>Options:</strong>
+                            {% for option in question.options %}
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="{% if question.question_type == 'multiple_choice' %}radio{% else %}checkbox{% endif %}" 
+                                       {% if option.is_correct %}checked{% endif %} disabled>
+                                <label class="form-check-label {% if option.is_correct %}text-success fw-bold{% endif %}">
+                                    {{ option.option_text }}
+                                    {% if option.is_correct %}
+                                    <span class="badge bg-success ms-2">Correct</span>
+                                    {% endif %}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        <!-- Display correct answers number -->
+                        <div class="mt-3">
+                            <small class="text-muted">
+                                Correct options: {{ question.options|selectattr('is_correct')|list|length }} of {{ question.options|length }}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            <!-- No questions reminder -->
+            <h5>No questions in this quiz!</h5>
+            <p class="mb-0">This quiz doesn't have any questions yet. You can add questions by managing the quiz.</p>
+        </div>
+        {% endif %}
+        <!-- Navigation card -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Navigation</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2 d-md-flex justify-content-center">
+                    <!-- Back to Lesson Button -->
+                    <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}" class="btn btn-primary">
+                        <i class="fas fa-arrow-left"></i> Back to Lesson
+                    </a>
+                    <!-- Manage Quiz Button -->
+                    <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}" class="btn btn-info">
+                        <i class="fas fa-cog"></i> Manage Quiz
+                    </a>
+                    <!-- Back to Lessons Button -->
+                    <a href="{{ url_for('my_lessons') }}" class="btn btn-secondary">
+                        <i class="fas fa-list"></i> My Lessons
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

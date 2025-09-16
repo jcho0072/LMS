@@ -1,6 +1,6 @@
 from flask import render_template, redirect, url_for, flash, request, send_from_directory
 from flask_login import login_required, current_user
-from models import db, User, Course, Lesson
+from models import db, User, Course, Lesson, CourseLesson
 import os
 
 def register_routes(app):
@@ -117,30 +117,10 @@ def register_routes(app):
         
         lesson = Lesson.query.get_or_404(lesson_id)
         if lesson.status == 'pending':
-            # Check whether the request is creating or editing
-            if lesson.original_version_id:
-                # Handle lesson edit requests
-                original_lesson = Lesson.query.get(lesson.original_version_id)
-                if original_lesson:
-                    original_lesson.title = lesson.title
-                    original_lesson.content = lesson.content
-                    original_lesson.video_url = lesson.video_url
-                    original_lesson.file_path = lesson.file_path
-                    original_lesson.order = lesson.order
-                    original_lesson.deadline = lesson.deadline
-                    db.session.delete(lesson) # Delete the request
-                    db.session.commit()
-                    flash(f'Lesson modification approved! Original lesson has been updated.', 'success')
-                else:
-                    # The original lesson does not exist. Approve the new lesson directly
-                    lesson.status = 'approved'
-                    db.session.commit()
-                    flash(f'Lesson "{lesson.title}" has been approved successfully!', 'success')
-            else:
-                # Approve the newly created chapter
-                lesson.status = 'approved'
-                db.session.commit()
-                flash(f'Lesson "{lesson.title}" has been approved successfully!', 'success')
+            # Approve the lesson
+            lesson.status = 'approved'
+            db.session.commit()
+            flash(f'Lesson "{lesson.title}" has been approved successfully!', 'success')
         else:
             flash('Invalid operation.', 'warning')
         
@@ -162,16 +142,10 @@ def register_routes(app):
         
         lesson = Lesson.query.get_or_404(lesson_id)
         if lesson.status == 'pending':
-            if lesson.original_version_id:
-                # Reject lesson edit request and retain the original lesson
-                db.session.delete(lesson)
-                db.session.commit()
-                flash(f'Lesson modification has been rejected. The original lesson remains unchanged.', 'info')
-            else:
-                # Reject newly created lesson
-                lesson.status = 'rejected'
-                db.session.commit()
-                flash(f'Lesson "{lesson.title}" has been rejected.', 'info')
+            # Reject the lesson
+            lesson.status = 'rejected'
+            db.session.commit()
+            flash(f'Lesson "{lesson.title}" has been rejected.', 'info')
         else:
             flash('Invalid operation.', 'warning')
         
@@ -207,7 +181,7 @@ def register_routes(app):
     @login_required
     def approve_course(course_id):
         """
-        Approve the course newly created by an instructor
+        Approve the course submitted for publication by an instructor
         """
         # Only admin can visit
         if current_user.role != 'admin':
@@ -218,8 +192,9 @@ def register_routes(app):
         course = Course.query.get_or_404(course_id)
         if course.status == 'pending':
             course.status = 'approved' # Change the status of the course to approved
+            course.published_at = db.func.current_timestamp() # Set published time
             db.session.commit()
-            flash(f'Course "{course.title}" has been approved successfully!', 'success')
+            flash(f'Course "{course.title}" has been approved and published successfully!', 'success')
         else:
             flash('Invalid operation.', 'warning')
         
@@ -232,7 +207,7 @@ def register_routes(app):
     @login_required
     def reject_course(course_id):
         """
-        Reject the course newly created by an instructor
+        Reject the course submitted for publication by an instructor
         """
         # Only admin can visit
         if current_user.role != 'admin':
@@ -242,9 +217,9 @@ def register_routes(app):
         # Find out the course
         course = Course.query.get_or_404(course_id)
         if course.status == 'pending':
-            course.status = 'rejected'
+            course.status = 'draft' # Return to draft status so instructor can edit and re-publish
             db.session.commit()
-            flash(f'Course "{course.title}" has been rejected.', 'info')
+            flash(f'Course "{course.title}" has been rejected and returned to draft status.', 'info')
         else:
             flash('Invalid operation.', 'warning')
         
@@ -270,13 +245,18 @@ def register_routes(app):
             flash('This course is not pending approval.', 'warning')
             return redirect(url_for('pending_courses'))
         
-        return render_template('admin/view_pending_course.html', course=course)
+        # Get all lessons assigned to this course
+        lessons = db.session.query(Lesson).join(CourseLesson).filter(
+            CourseLesson.course_id == course_id
+        ).order_by(Lesson.order).all()
+        
+        return render_template('admin/view_pending_course.html', course=course, lessons=lessons)
 
     @app.route('/admin/pending-lessons/<int:lesson_id>')
     @login_required
     def view_pending_lesson(lesson_id):
         """
-        View the details of pending lessons
+        View the details of lessons
         """
         # Only admin can visit
         if current_user.role != 'admin':
@@ -285,11 +265,15 @@ def register_routes(app):
         
         # Find out the lesson
         lesson = Lesson.query.get_or_404(lesson_id)
-        if lesson.status != 'pending':
-            flash('This lesson is not pending approval.', 'warning')
-            return redirect(url_for('pending_lessons'))
         
-        return render_template('admin/view_pending_lesson.html', lesson=lesson)
+        # Check if this is accessed from a course review page
+        from_course = request.args.get('from_course', False)
+        course_id = request.args.get('course_id', None)
+        
+        return render_template('admin/view_pending_lesson.html', 
+                             lesson=lesson, 
+                             from_course=from_course,
+                             course_id=course_id)
     
     @app.route('/admin/download/<filename>')
     @login_required
@@ -326,7 +310,7 @@ def register_routes(app):
     @login_required
     def view_pending_lesson_quiz(lesson_id):
         """
-        View the details of quiz in the pending lesson
+        View the details of quiz in the lesson
         """
         # Only admin can visit
         if current_user.role != 'admin':
@@ -335,13 +319,17 @@ def register_routes(app):
         
         # Find out the lesson
         lesson = Lesson.query.get_or_404(lesson_id)
-        if lesson.status != 'pending':
-            flash('This lesson is not pending approval.', 'warning')
-            return redirect(url_for('pending_lessons'))
         
         # Check whether the lesson has quiz
         if not lesson.quiz:
             flash('This lesson does not have a quiz.', 'warning')
             return redirect(url_for('view_pending_lesson', lesson_id=lesson_id))
         
-        return render_template('admin/view_pending_quiz.html', lesson=lesson)
+        # Check if this is accessed from a course review page
+        from_course = request.args.get('from_course', False)
+        course_id = request.args.get('course_id', None)
+        
+        return render_template('admin/view_pending_quiz.html', 
+                             lesson=lesson, 
+                             from_course=from_course,
+                             course_id=course_id)

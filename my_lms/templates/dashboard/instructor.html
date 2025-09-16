@@ -20,24 +20,8 @@
       <p class="mb-0 text-muted">
         Email: {{ current_user.email }} &nbsp;|&nbsp; Username: {{ current_user.username }}
       </p>
-
-      {% if current_user.status == 'pending' %}
-        <div class="alert alert-warning mt-3 mb-0 rounded-3">
-          <strong>Status: Pending Approval</strong> — Your instructor account is awaiting administrator approval.
-          You’ll be able to create courses once approved.
-        </div>
-      {% elif current_user.status == 'approved' %}
-        <div class="alert alert-success mt-3 mb-0 rounded-3">
-          <strong>Status: Approved</strong> — Your instructor account is active. You can create and manage courses.
-        </div>
-      {% elif current_user.status == 'rejected' %}
-        <div class="alert alert-danger mt-3 mb-0 rounded-3">
-          <strong>Status: Rejected</strong> — Your application was rejected. Please contact an administrator.
-        </div>
-      {% endif %}
     </div>
 
-    {% if current_user.status == 'approved' %}
     <!-- Main cards -->
     <div class="row">
       <!-- My Courses -->
@@ -57,6 +41,24 @@
           </div>
         </div>
       </div>
+
+      <!-- My Lessons -->
+      <div class="col-md-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #28a745;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">My Lessons</h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              Create and manage individual lessons. Lessons can be added to multiple courses after approval.
+            </p>
+            <a href="{{ url_for('my_lessons') }}"
+               class="btn btn-outline-success rounded-pill shadow text-dark">
+              View My Lessons
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Quick Actions -->
@@ -70,25 +72,21 @@
              class="btn btn-outline-primary rounded-pill shadow text-dark">
             Create Course
           </a>
+          <a href="{{ url_for('create_lesson') }}"
+             class="btn btn-outline-success rounded-pill shadow text-dark">
+            Create Lesson
+          </a>
           <a href="{{ url_for('my_courses') }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             My Courses
           </a>
+          <a href="{{ url_for('my_lessons') }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            My Lessons
+          </a>
         </div>
       </div>
     </div>
-
-    {% else %}
-    <!-- Pending / blocked state -->
-    <div class="alert alert-info shadow-sm rounded-4">
-      <h5 class="mb-2 text-dark">Account Pending Approval</h5>
-      <p class="mb-0 text-muted">
-        Your instructor account is under review. Once approved by an administrator,
-        you’ll have access to course creation and student management.
-      </p>
-    </div>
-    {% endif %}
-
   </div>
 </div>
 {% endblock %}

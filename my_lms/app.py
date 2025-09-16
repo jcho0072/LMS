@@ -36,12 +36,15 @@ def kltime_filter(utc_time):
         kl_tz = pytz.timezone('Asia/Kuala_Lumpur')
         
         if utc_time.tzinfo is None:
+            # If no timezone, assume it's UTC time and convert to KL time
             utc_time = pytz.utc.localize(utc_time)
+            kl_time = utc_time.astimezone(kl_tz)
+            return kl_time.strftime('%Y-%m-%d %H:%M')
         else:
+            # If has timezone, convert to Kuala Lumpur time
             utc_time = utc_time.astimezone(pytz.utc)
-
-        kl_time = utc_time.astimezone(kl_tz)
-        return kl_time.strftime('%Y-%m-%d %H:%M')
+            kl_time = utc_time.astimezone(kl_tz)
+            return kl_time.strftime('%Y-%m-%d %H:%M')
     except Exception as e:
         return str(utc_time)
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ lesson.title }} - {{ lesson.course.title }}{% endblock %}
+{% block title %}{{ lesson.title }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -10,9 +10,7 @@
     <nav aria-label="breadcrumb" class="mb-4">
       <ol class="breadcrumb mb-0">
         <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_courses') }}">My Courses</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('view_course', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('course_lessons', course_id=lesson.course.id) }}">Lessons</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a></li>
         <li class="breadcrumb-item active">{{ lesson.title }}</li>
       </ol>
     </nav>
@@ -32,6 +30,13 @@
       </div>
 
       <div class="card-body">
+        <!-- Lesson Description -->
+        {% if lesson.description %}
+        <div class="mb-4">
+          <h6 class="fw-semibold text-dark mb-2">Description</h6>
+          <p class="text-muted">{{ lesson.description }}</p>
+        </div>
+        {% endif %}
 
         <!-- Top meta + actions -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -53,9 +58,9 @@
           </div>
 
           <div class="d-flex gap-2">
-            <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}"
+            <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}"
                class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">Edit</a>
-            <form method="POST" action="{{ url_for('delete_lesson', lesson_id=lesson.id) }}" class="m-0">
+            <form method="POST" action="{{ url_for('delete_lesson_standalone', lesson_id=lesson.id) }}" class="m-0">
               <button type="submit"
                       class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
                       onclick="return confirm('Delete this lesson?')">
@@ -145,11 +150,7 @@
               {% endif %}
               <p class="mb-3"><strong>{{ lesson.quiz.questions|length }} questions</strong></p>
               <div class="d-flex gap-2">
-                <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}"
-                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
-                  <i class="fas fa-cog me-1"></i> Manage Quiz
-                </a>
-                <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}" target="_blank"
+                <a href="{{ url_for('preview_quiz', lesson_id=lesson.id) }}"
                    class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
                   <i class="fas fa-eye me-1"></i> Preview Quiz
                 </a>
@@ -166,29 +167,68 @@
           </div>
           <div class="card-body">
             <div class="row">
-              <div class="col-md-6">
-                <p class="mb-1"><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
-                <p class="mb-0"><strong>Course:</strong> {{ lesson.course.title }}</p>
-              </div>
-              <div class="col-md-6">
-                <p class="mb-1"><strong>Content Types:</strong>
-                  {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
-                  {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
-                  {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
-                  {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
-                </p>
-                {% if lesson.deadline %}
-                <p class="mb-0"><strong>Status:</strong>
-                  <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %}">
-                    {% if lesson.deadline < now %}Past Due{% else %}Active{% endif %}
-                  </span>
-                </p>
-                {% endif %}
+              <div class="col-12">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Created:</strong></span>
+                      <span class="text-dark">{{ lesson.created_at|kltime }}</span>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Instructor:</strong></span>
+                      <span class="text-dark">{{ lesson.instructor.full_name }}</span>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Content Types:</strong></span>
+                      <div>
+                        {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                        {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                        {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                        {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Status:</strong></span>
+                      <span class="badge bg-{% if lesson.status == 'approved' %}success{% elif lesson.status == 'pending' %}warning{% else %}danger{% endif %}">
+                        {{ lesson.status.title() }}
+                      </span>
+                    </div>
+                  </div>
+                  {% if lesson.deadline %}
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Deadline:</strong></span>
+                      <span class="text-dark">{{ lesson.deadline|kltime }}</span>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                      <span class="text-muted"><strong>Time Remaining:</strong></span>
+                      {% if lesson.deadline < now %}
+                        <span class="badge bg-danger">Overdue</span>
+                      {% else %}
+                        {% set time_diff = lesson.deadline - now %}
+                        {% set days = time_diff.days %}
+                        {% set hours = time_diff.seconds // 3600 %}
+                        {% set minutes = (time_diff.seconds % 3600) // 60 %}
+                        <span class="badge bg-info">
+                          {% if days > 0 %}{{ days }}d {% endif %}{{ hours }}h {{ minutes }}m
+                        </span>
+                      {% endif %}
+                    </div>
+                  </div>
+                  {% endif %}
+                </div>
               </div>
             </div>
           </div>
         </div>
-
       </div>
     </div>
 
@@ -196,24 +236,17 @@
     <div class="card shadow-sm border-0 rounded-4">
       <div class="card-body text-center">
         <div class="d-grid gap-2 d-md-flex justify-content-center">
-          <a href="{{ url_for('course_lessons', course_id=lesson.course.id) }}"
+          <a href="{{ url_for('my_lessons') }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             <i class="fas fa-arrow-left me-1"></i> Back to Lessons
           </a>
-          <a href="{{ url_for('create_edit_lesson', lesson_id=lesson.id) }}"
+          <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}"
              class="btn btn-outline-primary rounded-pill shadow text-dark">
             <i class="fas fa-edit me-1"></i> Edit Lesson
           </a>
-          {% if lesson.quiz %}
-          <a href="{{ url_for('manage_quiz', lesson_id=lesson.id) }}"
-             class="btn btn-outline-info rounded-pill shadow text-dark">
-            <i class="fas fa-question-circle me-1"></i> Manage Quiz
-          </a>
-          {% endif %}
         </div>
       </div>
     </div>
-
   </div>
 </div>
 {% endblock %}

@@ -35,7 +35,6 @@
                 <tr>
                   <th>Lesson ID</th>
                   <th>Lesson Title</th>
-                  <th>Course</th>
                   <th>Instructor</th>
                   <th>Created</th>
                   <th>Content Types</th>
@@ -48,17 +47,13 @@
                 <tr>
                   <td class="text-muted">{{ lesson.id }}</td>
                   <td><strong class="text-dark">{{ lesson.title }}</strong></td>
-                  <td>{{ lesson.course.title }}</td>
+                  <td>{{ lesson.instructor.full_name }}</td>
+                  <td>{{ lesson.created_at|kltime }}</td>
                   <td>
-                    {% if lesson.course.instructor.title %}{{ lesson.course.instructor.title }} {% endif %}
-                    {{ lesson.course.instructor.first_name }} {{ lesson.course.instructor.last_name }}
-                  </td>
-                  <td>{{ lesson.created_at.strftime('%Y-%m-%d') }}</td>
-                  <td>
-                    {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
-                    {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
-                    {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
-                    {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
+                    {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                    {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                    {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                    {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
                   </td>
                   <td>
                     {% if lesson.quiz %}
@@ -103,7 +98,6 @@
         <p class="mb-0 text-muted">All lesson applications have been processed.</p>
       </div>
     {% endif %}
-
   </div>
 </div>
 {% endblock %}

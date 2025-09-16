@@ -71,7 +71,7 @@
                                 <td>{{ student.username }}</td>
                                 <td>{{ student.email }}</td>
                                 <!-- Enrollment date display -->
-                                <td>{{ enrollment.enrolled_at.strftime('%Y-%m-%d') }}</td>
+                                <td>{{ enrollment.enrolled_at|kltime }}</td>
                                 <td>
                                     <!-- Remove Student Form -->
                                     <form method="POST" action="{{ url_for('remove_student', course_id=course.id, student_id=student.id) }}">

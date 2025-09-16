@@ -1,7 +1,7 @@
 from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
-from models import Course, CourseEnrollment, Lesson, QuizSubmission, QuizAnswer, QuizOption, db
+from models import Course, CourseEnrollment, Lesson, QuizSubmission, QuizAnswer, QuizOption, db, CourseLesson
 
 def register_routes(app):
     """
@@ -27,9 +27,10 @@ def register_routes(app):
         # Collect all approved lessons of the course
         courses_with_approved_lessons = []
         for enrollment, course in enrollments:
-            approved_lessons_count = Lesson.query.filter_by(
-                course_id=course.id, 
-                status='approved'
+            # Count approved lessons assigned to this course using the many-to-many relationship
+            approved_lessons_count = db.session.query(Lesson).join(CourseLesson).filter(
+                CourseLesson.course_id == course.id,
+                Lesson.status == 'approved'
             ).count()
             courses_with_approved_lessons.append((enrollment, course, approved_lessons_count))
         
@@ -53,7 +54,7 @@ def register_routes(app):
             flash('Access denied. Approved students only.', 'danger')
             return redirect(url_for('home'))
         
-        # Find out all approved courses
+        # Find out all published courses (approved status)
         available_courses = Course.query.filter_by(status='approved').all()
         return render_template('student/browse_courses.html', available_courses=available_courses)
 
@@ -68,8 +69,8 @@ def register_routes(app):
             flash('Access denied. Approved students only.', 'danger')
             return redirect(url_for('home'))
         
-        # Find out the course
-        course = Course.query.get_or_404(course_id)
+        # Find out the course and ensure it's published
+        course = Course.query.filter_by(id=course_id, status='approved').first_or_404()
         
         # Check if the course has been enrolled before by the student
         existing_enrollment = CourseEnrollment.query.filter_by(
@@ -81,8 +82,7 @@ def register_routes(app):
             # Create the new enrollment of the course by the student
             new_enrollment = CourseEnrollment(
                 course_id=course_id,
-                student_id=current_user.id
-            )
+                student_id=current_user.id)
             db.session.add(new_enrollment)
             db.session.commit()
             flash(f'Successfully enrolled in "{course.title}"!', 'success')
@@ -102,8 +102,7 @@ def register_routes(app):
         
         # Find out the enrollment of course by the student
         enrollment = CourseEnrollment.query.filter_by(
-            course_id=course_id, student_id=current_user.id
-        ).first()
+            course_id=course_id, student_id=current_user.id).first()
         
         # Check if the enrollment exists
         if enrollment:
@@ -129,18 +128,22 @@ def register_routes(app):
         
         # Find out the enrollment of the course by the student
         enrollment = CourseEnrollment.query.filter_by(
-            course_id=course_id, student_id=current_user.id
-        ).first()
+            course_id=course_id, student_id=current_user.id).first()
         
         # Check if the enrollment exists
         if not enrollment:
             flash('You are not enrolled in this course.', 'danger')
             return redirect(url_for('student_my_courses'))
         
-        # Find the course which the lessons belong to
-        course = Course.query.get_or_404(course_id)
-        # Find out the lesson
-        lessons = Lesson.query.filter_by(course_id=course_id, status='approved').order_by(Lesson.order).all()
+        # Find the course which the lessons belong to (can be published or archived)
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.status.in_(['approved', 'archived'])).first_or_404()
+        
+        # Find out the lessons assigned to this course (using the new many-to-many relationship)
+        lessons = db.session.query(Lesson).join(CourseLesson).filter(
+            CourseLesson.course_id == course_id,
+            Lesson.status == 'approved').order_by(Lesson.order).all()
         
         return render_template('student/course_lessons.html', 
                              course=course, 
@@ -158,7 +161,7 @@ def register_routes(app):
         
         # If the current user is instructor, only previewing is allowed
         if current_user.role == 'instructor':
-            if lesson.course.instructor_id != current_user.id:
+            if lesson.instructor_id != current_user.id:
                 flash('Access denied.', 'danger')
                 return redirect(url_for('home'))
             is_preview = True # Mark it as previewing quiz
@@ -168,18 +171,20 @@ def register_routes(app):
                 flash('Access denied. Approved students only.', 'danger')
                 return redirect(url_for('home'))
             
-            # Find out the enrollment which the quiz belongs to
-            enrollment = CourseEnrollment.query.filter_by(
-                course_id=lesson.course.id, student_id=current_user.id
-            ).first()
+            # Check if student is enrolled in any course that has this lesson
+            enrollment = db.session.query(CourseEnrollment).join(
+                CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
+            ).filter(
+                CourseEnrollment.student_id == current_user.id,
+                CourseLesson.lesson_id == lesson_id).first()
             
             if not enrollment:
-                flash('You are not enrolled in this course.', 'danger')
+                flash('You are not enrolled in any course that contains this lesson.', 'danger')
                 return redirect(url_for('student_my_courses'))
             
-            # Check if the quiz has been submitted bu the student before
+            # Check if the quiz has been submitted by the student before
             existing_submission = QuizSubmission.query.filter_by(
-                student_id=current_user.id, lesson_id=lesson_id
+                student_id=current_user.id, lesson_id=lesson_id, course_id=enrollment.course_id
             ).first()
             if existing_submission:
                 flash('You have already submitted this quiz.', 'info')
@@ -191,7 +196,7 @@ def register_routes(app):
         # Check if the lesson has quiz
         if not lesson.quiz:
             flash('This lesson is not a quiz.', 'danger')
-            return redirect(url_for('view_course_lessons', course_id=lesson.course.id))
+            return redirect(url_for('student_my_courses'))
         
         # Calculate the total points of the quiz
         total_points = len(lesson.quiz.questions)
@@ -208,7 +213,7 @@ def register_routes(app):
         """
         Allow the student to submit the quiz
         """
-        # Only approvd student can visit
+        # Only approved student can visit
         if current_user.role != 'student' or current_user.status != 'approved':
             flash('Access denied. Approved students only.', 'danger')
             return redirect(url_for('home'))
@@ -216,16 +221,28 @@ def register_routes(app):
         # Find out the lesson which the quiz belongs to
         lesson = Lesson.query.get_or_404(lesson_id)
         
+        # Check if student is enrolled in any course that has this lesson
+        enrollment = db.session.query(CourseEnrollment).join(
+            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
+        ).filter(
+            CourseEnrollment.student_id == current_user.id,
+            CourseLesson.lesson_id == lesson_id).first()
+        
+        if not enrollment:
+            flash('You are not enrolled in any course that contains this lesson.', 'danger')
+            return redirect(url_for('student_my_courses'))
+        
         # Check if the quiz is overdue
         if lesson.deadline and lesson.deadline < datetime.now():
             flash('Quiz submission is past the deadline.', 'danger')
-            return redirect(url_for('view_course_lessons', course_id=lesson.course.id))
+            return redirect(url_for('view_course_lessons', course_id=enrollment.course_id))
         
         # Create a submission
         submission = QuizSubmission(
             student_id=current_user.id,
             quiz_id=lesson.quiz.id,
             lesson_id=lesson_id,
+            course_id=enrollment.course_id,
             score=0
         )
         db.session.add(submission)
@@ -312,6 +329,7 @@ def register_routes(app):
         
         return render_template('student/quiz_result.html',
                              lesson=lesson,
+                             course_id=submission.course_id,
                              correct_answers=correct_answers,
                              total_questions=total_questions,
                              score_percentage=score_percentage,
@@ -331,12 +349,16 @@ def register_routes(app):
         # Find out the lesson
         lesson = Lesson.query.get_or_404(lesson_id)
         
-        # Check if the course which the lesson belongs to has been enrolled by the student
-        enrollment = CourseEnrollment.query.filter_by(
-            course_id=lesson.course.id, student_id=current_user.id
+        # Check if student is enrolled in any course that has this lesson
+        enrollment = db.session.query(CourseEnrollment).join(
+            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
+        ).filter(
+            CourseEnrollment.student_id == current_user.id,
+            CourseLesson.lesson_id == lesson_id
         ).first()
+        
         if not enrollment:
-            flash('You are not enrolled in this course.', 'danger')
+            flash('You are not enrolled in any course that contains this lesson.', 'danger')
             return redirect(url_for('student_my_courses'))
         
-        return render_template('student/view_lesson.html', lesson=lesson, now=datetime.now())
+        return render_template('student/view_lesson.html', lesson=lesson, course_id=enrollment.course_id, now=datetime.now())

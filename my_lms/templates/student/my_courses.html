@@ -47,7 +47,7 @@
 
               <div class="d-flex justify-content-between align-items-center">
                 <span class="badge bg-primary">{{ course.credits }} Credits</span>
-                <small class="text-muted">Enrolled: {{ enrollment.enrolled_at.strftime('%Y-%m-%d') }}</small>
+                <small class="text-muted">Enrolled: {{ enrollment.enrolled_at|kltime }}</small>
               </div>
 
               {% if approved_lessons_count > 0 %}
@@ -123,7 +123,7 @@
       <div class="alert alert-light border shadow-sm rounded-4">
         <h5 class="mb-1 text-dark">Not enrolled in any courses</h5>
         <p class="mb-0 text-muted">
-          You haven’t enrolled in any courses yet.
+          You haven't enrolled in any courses yet.
           <a href="{{ url_for('browse_courses') }}" class="text-decoration-underline">Browse available courses</a> to get started.
         </p>
       </div>

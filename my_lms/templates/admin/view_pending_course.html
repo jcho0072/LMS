@@ -57,6 +57,69 @@
                 {% endif %}
             </div>
         </div>
+        
+        <!-- Course Lessons Card -->
+        <div class="card mb-4">
+            <div class="card-header bg-success text-white">
+                <h4 class="card-title mb-0">Course Lessons ({{ lessons|length }})</h4>
+            </div>
+            <div class="card-body">
+                {% if lessons %}
+                <div class="list-group">
+                    {% for lesson in lessons %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="mb-1">
+                                    <span class="fw-semibold">{{ lesson.title }}</span>
+                                    <span class="badge 
+                                        {% if lesson.status == 'approved' %}bg-success
+                                        {% elif lesson.status == 'pending' %}bg-warning text-dark
+                                        {% else %}bg-danger{% endif %} ms-2">
+                                        {{ lesson.status|title }}
+                                    </span>
+                                </h6>
+                                
+                                <p class="mb-1 text-muted">
+                                    {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                                    {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                                    {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                                    {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                                </p>
+                                
+                                <small class="text-muted">
+                                    Created: {{ lesson.created_at|kltime }}
+                                    {% if lesson.deadline %}
+                                    • Deadline: {{ lesson.deadline|kltime }}
+                                    {% endif %}
+                                </small>
+                                
+                                {% if lesson.description %}
+                                <div class="mt-2">
+                                    <small class="text-muted">{{ lesson.description|truncate(200) }}</small>
+                                </div>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="d-flex gap-2">
+                                <a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id, from_course=true, course_id=course.id) }}" 
+                                   class="btn btn-outline-info btn-sm">
+                                    <i class="fas fa-eye"></i> View Details
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-info">
+                    <h6>No lessons assigned to this course</h6>
+                    <p class="mb-0">This course doesn't have any lessons assigned yet.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
         <!-- Instructor Information Card -->
         <div class="card mb-4">
             <div class="card-header">

@@ -23,49 +23,138 @@
       </a>
     </div>
 
-    {% if courses %}
-      <div class="row">
-        {% for course in courses %}
-        <div class="col-md-6 col-lg-4 mb-4">
-          <div class="card h-100 shadow-sm border-0 rounded-4">
-            <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-              <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
-            </div>
+    <!-- Draft Courses Section -->
+    <div class="mb-5">
+      <div class="d-flex align-items-center mb-3">
+        <h3 class="fw-bold text-dark mb-0 me-3">Draft Courses</h3>
+        <span class="badge bg-warning text-dark">{{ draft_courses|length }}</span>
+      </div>
+      
+      {% if draft_courses %}
+        <div class="row">
+          {% for course in draft_courses %}
+          <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 shadow-sm border-0 rounded-4">
+              <div class="card-header bg-white border-0" style="border-top:4px solid #ffc107;">
+                <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
+              </div>
 
-            <div class="card-body">
-              <p class="text-muted mb-3">
-                {{ course.description|truncate(100) if course.description else 'No description provided.' }}
-              </p>
+              <div class="card-body">
+                <p class="text-muted mb-3">
+                  {{ course.description|truncate(100) if course.description else 'No description provided.' }}
+                </p>
 
-              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                  <span class="badge bg-primary">{{ course.credits }} Credits</span>
-                  <span class="badge bg-info text-dark">{{ course.students|length }} students enrolled</span>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                  </div>
+                  <small class="text-muted">Created: {{ course.created_at|kltime }}</small>
                 </div>
-                <small class="text-muted">Created: {{ course.created_at.strftime('%Y-%m-%d') }}</small>
+
+                <div class="mt-3">
+                  {% if course.status == 'draft' %}
+                    <span class="badge bg-warning text-dark">Draft</span>
+                  {% elif course.status == 'pending' %}
+                    <span class="badge bg-info text-dark">Pending Approval</span>
+                  {% endif %}
+                </div>
               </div>
 
-              <div class="mt-3">
-                <span class="badge
-                  {% if course.status == 'approved' %} bg-success
-                  {% elif course.status == 'pending' %} bg-warning text-dark
-                  {% else %} bg-danger {% endif %}">
-                  {{ course.status|title }}
-                </span>
-                {% if course.status == 'pending' %}
-                  <small class="text-muted ms-2">Waiting for approval</small>
-                {% endif %}
+              <div class="card-footer bg-transparent border-0">
+                <div class="d-grid gap-2">
+                  <a href="{{ url_for('view_course', course_id=course.id) }}"
+                     class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                    View Details
+                  </a>
+                  {% if course.status == 'draft' %}
+                    <a href="{{ url_for('edit_course', course_id=course.id) }}"
+                       class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark">
+                      Edit Course
+                    </a>
+                    <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                       class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                      Manage Lessons
+                    </a>
+                    <form method="POST" action="{{ url_for('publish_course', course_id=course.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-success btn-sm rounded-pill shadow text-dark w-100">
+                        Publish Course
+                      </button>
+                    </form>
+                    <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
+                          onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
+                      <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark w-100">
+                        Delete Course
+                      </button>
+                    </form>
+                  {% elif course.status == 'pending' %}
+                    <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                       class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                      Manage Lessons
+                    </a>
+                    <button class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark w-100" disabled>
+                      Waiting for Admin Approval
+                    </button>
+                    <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
+                          onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
+                      <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark w-100">
+                        Delete Course
+                      </button>
+                    </form>
+                  {% endif %}
+                </div>
               </div>
             </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="alert alert-light border shadow-sm rounded-4">
+          <h5 class="mb-1 text-dark">No draft courses</h5>
+          <p class="mb-0 text-muted">You don't have any draft courses. Create a new course to get started.</p>
+        </div>
+      {% endif %}
+    </div>
 
-            <div class="card-footer bg-transparent border-0">
-              <div class="d-grid gap-2">
-                <a href="{{ url_for('view_course', course_id=course.id) }}"
-                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
-                  View Details
-                </a>
+    <!-- Published Courses Section -->
+    <div class="mb-5">
+      <div class="d-flex align-items-center mb-3">
+        <h3 class="fw-bold text-dark mb-0 me-3">Published Courses</h3>
+        <span class="badge bg-success">{{ published_courses|length }}</span>
+      </div>
+      
+      {% if published_courses %}
+        <div class="row">
+          {% for course in published_courses %}
+          <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 shadow-sm border-0 rounded-4">
+              <div class="card-header bg-white border-0" style="border-top:4px solid #198754;">
+                <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
+              </div>
 
-                {% if course.status == 'approved' %}
+              <div class="card-body">
+                <p class="text-muted mb-3">
+                  {{ course.description|truncate(100) if course.description else 'No description provided.' }}
+                </p>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                    <span class="badge bg-info text-dark">{{ course.students|length }} students enrolled</span>
+                  </div>
+                  <small class="text-muted">Published: {{ course.published_at|kltime }}</small>
+                </div>
+
+                <div class="mt-3">
+                  <span class="badge bg-success">Published</span>
+                </div>
+              </div>
+
+              <div class="card-footer bg-transparent border-0">
+                <div class="d-grid gap-2">
+                  <a href="{{ url_for('view_course', course_id=course.id) }}"
+                     class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                    View Details
+                  </a>
                   <a href="{{ url_for('manage_students', course_id=course.id) }}"
                      class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
                     Manage Students
@@ -74,22 +163,86 @@
                      class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                     Manage Lessons
                   </a>
-                {% else %}
-                  <button class="btn btn-outline-secondary btn-sm rounded-pill" disabled>Manage Students</button>
-                  <button class="btn btn-outline-info btn-sm rounded-pill" disabled>Manage Lessons</button>
-                {% endif %}
+                  <form method="POST" action="{{ url_for('archive_course', course_id=course.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark w-100">
+                      Archive Course
+                    </button>
+                  </form>
+                </div>
               </div>
             </div>
           </div>
+          {% endfor %}
         </div>
-        {% endfor %}
+      {% else %}
+        <div class="alert alert-light border shadow-sm rounded-4">
+          <h5 class="mb-1 text-dark">No published courses</h5>
+          <p class="mb-0 text-muted">You don't have any published courses yet. Publish a draft course to make it available to students.</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Archived Courses Section -->
+    <div class="mb-5">
+      <div class="d-flex align-items-center mb-3">
+        <h3 class="fw-bold text-dark mb-0 me-3">Archived Courses</h3>
+        <span class="badge bg-secondary">{{ archived_courses|length }}</span>
       </div>
-    {% else %}
-      <div class="alert alert-light border shadow-sm rounded-4">
-        <h5 class="mb-1 text-dark">No courses yet</h5>
-        <p class="mb-0 text-muted">You haven’t created any courses. Click “Create New Course” to add your first one.</p>
-      </div>
-    {% endif %}
+      
+      {% if archived_courses %}
+        <div class="row">
+          {% for course in archived_courses %}
+          <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 shadow-sm border-0 rounded-4">
+              <div class="card-header bg-white border-0" style="border-top:4px solid #6c757d;">
+                <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
+              </div>
+
+              <div class="card-body">
+                <p class="text-muted mb-3">
+                  {{ course.description|truncate(100) if course.description else 'No description provided.' }}
+                </p>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary">{{ course.credits }} Credits</span>
+                    <span class="badge bg-info text-dark">{{ course.students|length }} students enrolled</span>
+                  </div>
+                  <small class="text-muted">Archived: {{ course.archived_at|kltime }}</small>
+                </div>
+
+                <div class="mt-3">
+                  <span class="badge bg-secondary">Archived</span>
+                </div>
+              </div>
+
+              <div class="card-footer bg-transparent border-0">
+                <div class="d-grid gap-2">
+                  <a href="{{ url_for('view_course', course_id=course.id) }}"
+                     class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                    View Details
+                  </a>
+                  <a href="{{ url_for('manage_students', course_id=course.id) }}"
+                     class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                    Manage Students
+                  </a>
+                  <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                     class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                    View Lessons
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="alert alert-light border shadow-sm rounded-4">
+          <h5 class="mb-1 text-dark">No archived courses</h5>
+          <p class="mb-0 text-muted">You don't have any archived courses. Archive a published course to remove it from public view.</p>
+        </div>
+      {% endif %}
+    </div>
 
   </div>
 </div>

@@ -51,13 +51,17 @@ class Course(db.Model):
     description = db.Column(db.Text)
     credits = db.Column(db.Integer, nullable=False, default=3)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
-    status = db.Column(db.String(20), default='pending') # Status: pending, approved, rejected
+    status = db.Column(db.String(20), default='draft') # Status: draft, pending, approved, rejected, archived
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    published_at = db.Column(db.DateTime) # Time when course was published
+    archived_at = db.Column(db.DateTime) # Time when course was archived
     
     # The one-to-many relationship from instructor to course
     instructor = db.relationship('User', backref=db.backref('courses_taught', lazy=True))
     # The many-to-many relationship from courses to students
     students = db.relationship('User', secondary='course_enrollments', backref=db.backref('courses_enrolled', lazy=True))
+    # The many-to-many relationship from courses to lessons
+    lessons = db.relationship('Lesson', secondary='course_lessons', backref=db.backref('courses', lazy=True))
     
     def __repr__(self):
         return f'<Course {self.title} ({self.credits} credits)>'
@@ -75,6 +79,19 @@ class CourseEnrollment(db.Model):
     # Avoid repeated enrollment
     __table_args__ = (db.UniqueConstraint('course_id', 'student_id', name='_course_student_uc'),)
 
+class CourseLesson(db.Model):
+    """
+    Course Lesson association table, managing many-to-many relationship between courses and lessons
+    """
+    __tablename__ = 'course_lessons'
+    id = db.Column(db.Integer, primary_key=True)
+    course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
+    lesson_id = db.Column(db.Integer, db.ForeignKey('lessons.id'), nullable=False)
+    added_at = db.Column(db.DateTime, default=db.func.current_timestamp()) # Time when lesson was added to course
+    
+    # Avoid repeated association
+    __table_args__ = (db.UniqueConstraint('course_id', 'lesson_id', name='_course_lesson_uc'),)
+
 class Lesson(db.Model):
     """
     Lesson model, store basic lesson infromation
@@ -82,6 +99,7 @@ class Lesson(db.Model):
     __tablename__ = 'lessons'
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=False) # Lesson description
     content = db.Column(db.Text) # Text content
     video_url = db.Column(db.String(500)) # Video link
     file_path = db.Column(db.String(500)) # File path
@@ -90,10 +108,10 @@ class Lesson(db.Model):
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     status = db.Column(db.String(20), default='pending') # Status: pending, approved, rejected
     original_version_id = db.Column(db.Integer, db.ForeignKey('lessons.id'), nullable=True)
-    course_id = db.Column(db.Integer, db.ForeignKey('courses.id', ondelete='CASCADE'), nullable=False) # Course which the lesson belongs to
+    instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False) # Instructor who created the lesson
     
-    # The many-to-one relationship from lessons to course
-    course = db.relationship('Course', backref=db.backref('lessons', lazy=True, order_by='Lesson.order', cascade='all, delete-orphan'))
+    # The many-to-one relationship from lessons to instructor
+    instructor = db.relationship('User', backref=db.backref('lessons_created', lazy=True))
     # The one-to-one relationship from quiz to lesson
     quiz = db.relationship('Quiz', backref='lesson', uselist=False, cascade='all, delete-orphan')
     
@@ -158,11 +176,13 @@ class QuizSubmission(db.Model):
     student_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     quiz_id = db.Column(db.Integer, db.ForeignKey('quizzes.id', ondelete='CASCADE'), nullable=False)
     lesson_id = db.Column(db.Integer, db.ForeignKey('lessons.id', ondelete='CASCADE'), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey('courses.id', ondelete='CASCADE'), nullable=False) # Course context for the submission
     
-    # The many-to-one relationship from submission to student, quiz, lesson
+    # The many-to-one relationship from submission to student, quiz, lesson, course
     student = db.relationship('User', backref=db.backref('quiz_submissions', lazy=True))
     quiz = db.relationship('Quiz', backref=db.backref('submissions', lazy=True))
     lesson = db.relationship('Lesson', backref=db.backref('submissions', lazy=True))
+    course = db.relationship('Course', backref=db.backref('quiz_submissions', lazy=True))
     # The one-to-many relationship from submission to answers
     answers = db.relationship('QuizAnswer', backref='submission', lazy=True, cascade='all, delete-orphan')
     

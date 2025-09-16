@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Course - Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}" class="text-decoration-none">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}" class="text-decoration-none">My Courses</a></li>
+        <li class="breadcrumb-item active">Edit Course</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Edit Course</h2>
+      <a href="{{ url_for('my_courses') }}"
+         class="btn btn-outline-secondary rounded-pill shadow text-dark">
+        <i class="fas fa-arrow-left me-1"></i> Back to Courses
+      </a>
+    </div>
+
+    <!-- Edit Course Form -->
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-header bg-white border-0" style="border-top:4px solid #ffc107;">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Course Information</h5>
+          </div>
+
+          <div class="card-body">
+            <form method="POST">
+              <div class="mb-3">
+                <label for="title" class="form-label fw-semibold text-dark">Course Title *</label>
+                <input type="text" class="form-control" id="title" name="title" 
+                       value="{{ course.title }}" required>
+              </div>
+
+              <div class="mb-3">
+                <label for="credits" class="form-label fw-semibold text-dark">Credits *</label>
+                <select class="form-select" id="credits" name="credits" required>
+                  <option value="">Select credits</option>
+                  {% for i in range(1, 7) %}
+                    <option value="{{ i }}" {% if course.credits == i %}selected{% endif %}>{{ i }} Credit{{ 's' if i > 1 else '' }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="mb-3">
+                <label for="description" class="form-label fw-semibold text-dark">Description</label>
+                <textarea class="form-control" id="description" name="description" rows="4" 
+                          placeholder="Enter course description...">{{ course.description or '' }}</textarea>
+              </div>
+
+              <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary rounded-pill shadow text-dark">
+                  <i class="fas fa-save me-1"></i> Update Course
+                </button>
+                <a href="{{ url_for('my_courses') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+                  Cancel
+                </a>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

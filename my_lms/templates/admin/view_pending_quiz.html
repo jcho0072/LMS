@@ -8,9 +8,16 @@
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ url_for('admin_dashboard') }}">Dashboard</a></li>
+                {% if from_course and course_id %}
+                <li class="breadcrumb-item"><a href="{{ url_for('pending_courses') }}">Pending Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_pending_course', course_id=course_id) }}">Review Course</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id, from_course=from_course, course_id=course_id) }}">{{ lesson.title }}</a></li>
+                <li class="breadcrumb-item active">Review Quiz</li>
+                {% else %}
                 <li class="breadcrumb-item"><a href="{{ url_for('pending_lessons') }}">Pending Lessons</a></li>
                 <li class="breadcrumb-item"><a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
                 <li class="breadcrumb-item active">Review Quiz</li>
+                {% endif %}
             </ol>
         </nav>
         <!-- Page title and status badge -->
@@ -28,14 +35,11 @@
                     <div class="col-md-6">
                         <p><strong>Quiz Title:</strong> {{ lesson.quiz.title }}</p>
                         <p><strong>Lesson:</strong> {{ lesson.title }}</p>
-                        <p><strong>Course:</strong> {{ lesson.course.title }}</p>
-                        <p><strong>Instructor:</strong> 
-                            {% if lesson.course.instructor.title %}{{ lesson.course.instructor.title }} {% endif %}
-                            {{ lesson.course.instructor.first_name }} {{ lesson.course.instructor.last_name }}
-                        </p>
+                        <p><strong>Instructor:</strong> {{ lesson.instructor.full_name }}</p>
+                        <p><strong>Created:</strong> {{ lesson.created_at|kltime }}</p>
                     </div>
                     <div class="col-md-6">
-                        <p><strong>Created:</strong> {{ lesson.quiz.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                        <p><strong>Quiz Created:</strong> {{ lesson.quiz.created_at|kltime }}</p>
                         <p><strong>Total Questions:</strong> <span class="badge bg-primary">{{ lesson.quiz.questions|length }}</span></p>
                         <p><strong>Status:</strong> <span class="badge bg-warning">Pending Approval</span></p>
                     </div>
@@ -113,13 +117,20 @@
             <div class="card-body">
                 <div class="d-grid gap-2 d-md-flex justify-content-center">
                     <!-- Back to Lesson Button -->
-                    <a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id) }}" class="btn btn-primary">
+                    <a href="{{ url_for('view_pending_lesson', lesson_id=lesson.id, from_course=from_course, course_id=course_id) }}" class="btn btn-primary">
                         <i class="fas fa-arrow-left"></i> Back to Lesson
                     </a>
+                    {% if from_course and course_id %}
+                    <!-- Back to Course Button -->
+                    <a href="{{ url_for('view_pending_course', course_id=course_id) }}" class="btn btn-secondary">
+                        <i class="fas fa-book"></i> Back to Course
+                    </a>
+                    {% else %}
                     <!-- Back to List Button -->
                     <a href="{{ url_for('pending_lessons') }}" class="btn btn-secondary">
                         <i class="fas fa-list"></i> Back to Lessons List
                     </a>
+                    {% endif %}
                     <!-- Back to Dashboard Button -->
                     <a href="{{ url_for('admin_dashboard') }}" class="btn btn-info">
                         <i class="fas fa-tachometer-alt"></i> Dashboard
