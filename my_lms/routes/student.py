@@ -74,8 +74,7 @@ def register_routes(app):
         
         # Check if the course has been enrolled before by the student
         existing_enrollment = CourseEnrollment.query.filter_by(
-            course_id=course_id, student_id=current_user.id
-        ).first()
+            course_id=course_id, student_id=current_user.id).first()
         if existing_enrollment:
             flash('You are already enrolled in this course.', 'warning')
         else:
@@ -173,8 +172,7 @@ def register_routes(app):
             
             # Check if student is enrolled in any course that has this lesson
             enrollment = db.session.query(CourseEnrollment).join(
-                CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
-            ).filter(
+                CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id).filter(
                 CourseEnrollment.student_id == current_user.id,
                 CourseLesson.lesson_id == lesson_id).first()
             
@@ -184,8 +182,7 @@ def register_routes(app):
             
             # Check if the quiz has been submitted by the student before
             existing_submission = QuizSubmission.query.filter_by(
-                student_id=current_user.id, lesson_id=lesson_id, course_id=enrollment.course_id
-            ).first()
+                student_id=current_user.id, lesson_id=lesson_id, course_id=enrollment.course_id).first()
             if existing_submission:
                 flash('You have already submitted this quiz.', 'info')
                 return redirect(url_for('quiz_results', submission_id=existing_submission.id))
@@ -223,8 +220,7 @@ def register_routes(app):
         
         # Check if student is enrolled in any course that has this lesson
         enrollment = db.session.query(CourseEnrollment).join(
-            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
-        ).filter(
+            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id).filter(
             CourseEnrollment.student_id == current_user.id,
             CourseLesson.lesson_id == lesson_id).first()
         
@@ -243,8 +239,7 @@ def register_routes(app):
             quiz_id=lesson.quiz.id,
             lesson_id=lesson_id,
             course_id=enrollment.course_id,
-            score=0
-        )
+            score=0)
         db.session.add(submission)
         db.session.flush()
         
@@ -284,8 +279,7 @@ def register_routes(app):
                     question_id=question.id,
                     answer_value=answer_value,
                     option_text=option_text,
-                    is_correct=is_correct
-                )
+                    is_correct=is_correct)
                 db.session.add(answer)
                 
                 user_answers[str(question.id)] = answer
@@ -351,11 +345,9 @@ def register_routes(app):
         
         # Check if student is enrolled in any course that has this lesson
         enrollment = db.session.query(CourseEnrollment).join(
-            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id
-        ).filter(
+            CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id).filter(
             CourseEnrollment.student_id == current_user.id,
-            CourseLesson.lesson_id == lesson_id
-        ).first()
+            CourseLesson.lesson_id == lesson_id).first()
         
         if not enrollment:
             flash('You are not enrolled in any course that contains this lesson.', 'danger')
