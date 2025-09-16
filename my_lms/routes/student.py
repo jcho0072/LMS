@@ -93,7 +93,7 @@ def register_routes(app):
     @login_required
     def drop_course(course_id):
         """
-        Allow the student to drop an enrolled course
+        Allow the student to drop an enrolled course and resets their progress.
         """
         # Only approved student can visit
         if current_user.role != 'student' or current_user.status != 'approved':
@@ -102,14 +102,39 @@ def register_routes(app):
         
         # Find out the enrollment of course by the student
         enrollment = CourseEnrollment.query.filter_by(
-            course_id=course_id, student_id=current_user.id).first()
+            course_id=course_id, student_id=current_user.id
+        ).first()
         
         # Check if the enrollment exists
         if enrollment:
-            # Delete the enrollment
+            # Find all lesson IDs for the course being dropped to identify related progress.
+            lessons_in_course = db.session.query(Lesson.id).filter_by(course_id=course_id).all()
+            lesson_ids = [lesson.id for lesson in lessons_in_course]
+
+            if lesson_ids:
+                # Find all quiz submissions by the student for these lessons.
+                submissions = QuizSubmission.query.filter(
+                    QuizSubmission.student_id == current_user.id,
+                    QuizSubmission.lesson_id.in_(lesson_ids)
+                ).all()
+                
+                if submissions:
+                    submission_ids = [sub.id for sub in submissions]
+                    
+                    # 1. Delete all answers associated with these submissions.
+                    QuizAnswer.query.filter(
+                        QuizAnswer.submission_id.in_(submission_ids)
+                    ).delete(synchronize_session=False)
+
+                    # 2. Delete the quiz submissions to fully reset progress.
+                    QuizSubmission.query.filter(
+                        QuizSubmission.id.in_(submission_ids)
+                    ).delete(synchronize_session=False)
+
+            # 3. Delete the enrollment record itself.
             db.session.delete(enrollment)
             db.session.commit()
-            flash('Course dropped successfully.', 'info')
+            flash('Course dropped successfully. Your progress has been reset.', 'info')
         else:
             flash('You are not enrolled in this course.', 'warning')
         
