@@ -1,4 +1,4 @@
-from models import User, Course, Lesson, CourseEnrollment
+from models import User, Course, Lesson, CourseEnrollment, CourseLesson, db
 from flask import render_template, redirect, url_for, flash, request, send_from_directory
 from flask_login import login_required, current_user
 import os
@@ -102,12 +102,19 @@ def register_routes(app):
             if current_user.role == 'student':
                 lesson = Lesson.query.filter(Lesson.file_path.contains(filename)).first()
                 if lesson:
-                    enrollment = CourseEnrollment.query.filter_by(
-                        course_id=lesson.course.id, 
-                        student_id=current_user.id
+                    # Find courses that contain this lesson through CourseLesson relationship
+                    courses_with_lesson = db.session.query(CourseLesson.course_id).filter(
+                        CourseLesson.lesson_id == lesson.id
+                    ).all()
+                    course_ids = [course_id for (course_id,) in courses_with_lesson]
+                    
+                    # Check if student is enrolled in any of these courses
+                    enrollment = CourseEnrollment.query.filter(
+                        CourseEnrollment.course_id.in_(course_ids),
+                        CourseEnrollment.student_id == current_user.id
                     ).first()
                     if not enrollment:
-                        flash('You are not enrolled in this course.', 'danger')
+                        flash('You are not enrolled in any course that contains this lesson.', 'danger')
                         return redirect(url_for('student_my_courses'))
             
             # Send files to users for download
