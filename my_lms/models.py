@@ -1,6 +1,7 @@
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
+from sqlalchemy import CheckConstraint
 
 db = SQLAlchemy()
 
@@ -49,7 +50,7 @@ class Course(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text)
-    credits = db.Column(db.Integer, nullable=False, default=3)
+    credits = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     status = db.Column(db.String(20), default='draft') # Status: draft, pending, approved, rejected, archived
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
@@ -85,8 +86,8 @@ class CourseLesson(db.Model):
     """
     __tablename__ = 'course_lessons'
     id = db.Column(db.Integer, primary_key=True)
-    course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
-    lesson_id = db.Column(db.Integer, db.ForeignKey('lessons.id'), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey('courses.id', ondelete='CASCADE'), nullable=False)
+    lesson_id = db.Column(db.Integer, db.ForeignKey('lessons.id', ondelete='CASCADE'), nullable=False)
     added_at = db.Column(db.DateTime, default=db.func.current_timestamp()) # Time when lesson was added to course
     
     # Avoid repeated association
@@ -99,6 +100,7 @@ class Lesson(db.Model):
     __tablename__ = 'lessons'
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
+    credits = db.Column(db.Integer, nullable=False, default=1) # Lesson Credits
     description = db.Column(db.Text, nullable=False) # Lesson description
     content = db.Column(db.Text) # Text content
     video_url = db.Column(db.String(500)) # Video link
@@ -115,6 +117,11 @@ class Lesson(db.Model):
     # The one-to-one relationship from quiz to lesson
     quiz = db.relationship('Quiz', backref='lesson', uselist=False, cascade='all, delete-orphan')
     
+    # Enforcing 1-6 credits for lessons
+    __table_args__ = (
+        CheckConstraint('credits BETWEEN 1 AND 6', name='ck_lesson_credits_range'),
+    )
+
     def __repr__(self):
         return f'<Lesson {self.title}>'
 
