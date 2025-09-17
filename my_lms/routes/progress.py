@@ -24,7 +24,7 @@ def update_enrollment_status(course_id: int, student_id: int) -> None:
     # Only lessons that actually have a quiz require submission
     quiz_lesson_ids = [
         lid for (lid,) in db.session.query(Lesson.id)
-        .filter(Lesson.id.in_(lesson_ids), Lesson.quiz.isnot(None))
+        .filter(Lesson.id.in_(lesson_ids), Lesson.quiz.has())  # ✅ FIXED
         .all()
     ]
 

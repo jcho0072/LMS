@@ -2,7 +2,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
 from models import Course, CourseEnrollment, Lesson, QuizSubmission, QuizAnswer, QuizOption, db, CourseLesson
-from progress import update_enrollment_status
+from .progress import update_enrollment_status
 
 def register_routes(app):
     """
@@ -160,6 +160,7 @@ def register_routes(app):
         return render_template('student/course_lessons.html', 
                              course=course, 
                              lessons=lessons,
+                             enrollment=enrollment,
                              now=datetime.now())
 
     @app.route('/student/lessons/<int:lesson_id>/quiz')

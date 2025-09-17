@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Add Lessons to {{ course.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-10">
+
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('course_lessons', course_id=course.id) }}">{{ course.title }} Lessons</a></li>
+        <li class="breadcrumb-item active">Add Lessons</li>
+      </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="fw-bold text-dark mb-0">Add Lessons to "{{ course.title }}"</h2>
+      <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4" style="border-top:4px solid #198754;">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0 fw-semibold text-dark">Select Lessons</h5>
+      </div>
+      <div class="card-body">
+        {% if available_lessons %}
+          <form method="POST" action="{{ url_for('instructor_bp.attach_lessons_to_course', course_id=course.id) }}">
+            <div class="list-group mb-3">
+              {% for lesson in available_lessons %}
+                <label class="list-group-item d-flex justify-content-between align-items-start">
+                  <div class="form-check">
+                    <input class="form-check-input me-2" type="checkbox" name="lesson_ids" value="{{ lesson.id }}" id="l{{ lesson.id }}">
+                    <span class="fw-semibold text-dark">{{ lesson.title }}</span>
+                    {% if lesson.lesson_type %}
+                      <span class="badge bg-info rounded-pill ms-2">{{ lesson.lesson_type }}</span>
+                    {% endif %}
+                    {% if lesson.credits is not none %}
+                      <small class="text-muted ms-2">({{ lesson.credits }} cr)</small>
+                    {% endif %}
+                    {% if lesson.created_at %}
+                      <div><small class="text-muted">Created: {{ lesson.created_at|kltime }}</small></div>
+                    {% endif %}
+                  </div>
+                  <span class="badge bg-secondary rounded-pill">ID #{{ lesson.id }}</span>
+                </label>
+              {% endfor %}
+            </div>
+
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" id="sync_credits" name="sync_credits" checked>
+              <label class="form-check-label" for="sync_credits">
+                Sync each selected lesson’s credits to match this course ({{ course.credits }}).
+              </label>
+            </div>
+
+            <div class="d-grid gap-2 d-md-flex">
+              <button class="btn btn-outline-success rounded-pill shadow text-dark" type="submit">
+                <i class="fas fa-link me-1"></i> Attach Selected Lessons
+              </button>
+              <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                 class="btn btn-outline-secondary rounded-pill shadow text-dark">
+                <i class="fas fa-arrow-left me-1"></i> Back to Course Lessons
+              </a>
+              <a href="{{ url_for('create_lesson_standalone') }}"
+                 class="btn btn-outline-primary rounded-pill shadow text-dark">
+                <i class="fas fa-plus me-1"></i> Create New Lesson
+              </a>
+            </div>
+          </form>
+        {% else %}
+          <div class="alert alert-info mb-0">
+            <strong>No unattached lessons found.</strong>
+            <div class="mt-2">
+              <a href="{{ url_for('create_lesson_standalone') }}"
+                 class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                <i class="fas fa-plus me-1"></i> Create Lesson
+              </a>
+              <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                 class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark ms-2">
+                <i class="fas fa-arrow-left me-1"></i> Back
+              </a>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

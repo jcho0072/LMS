@@ -16,9 +16,13 @@
     </nav>
 
     <!-- Title / credits -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4" data-course-id="{{ course.id }}">
       <h2 class="fw-bold text-dark mb-0">{{ course.title }} - Lessons</h2>
-      <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
+      <div class="d-flex align-items-center gap-2">
+        <span id="grade-badge" class="badge ...">Grade: {{ enrollment.grade or "—" }}</span>
+        <span id="completion-badge" class="badge bg-warning text-dark rounded-pill">Status: In Progress</span>
+        <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
+      </div>
     </div>
 
     <!-- Instructor -->
@@ -26,6 +30,21 @@
       <strong class="text-dark">Instructor:</strong>
       {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
       {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+    </div>
+
+    <!-- Student Progress (dynamic) -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0d6efd;">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0 fw-semibold text-dark">Your Progress</h5>
+        <small id="progress-text" class="text-muted"></small>
+      </div>
+      <div class="card-body">
+        <div class="progress mb-3" style="height:10px;">
+          <div id="progress-bar" class="progress-bar" role="progressbar" style="width:0%" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
+        <ul id="lesson-list" class="list-group"></ul>
+        <div id="course-alert" class="alert d-none mt-3" role="alert"></div>
+      </div>
     </div>
 
     {% if lessons %}
@@ -172,4 +191,8 @@
 
   </div>
 </div>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/course.css') }}">
+<script defer src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/student_course_progress.js') }}"></script>
 {% endblock %}

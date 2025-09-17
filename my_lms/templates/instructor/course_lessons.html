@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Manage Lessons – {{ course.title }}{% endblock %}
+{% block title %}Manage Lessons — {{ course.title }}{% endblock %}
 
 {% block content %}
 <div class="row">
@@ -7,32 +7,44 @@
 
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-4">
-      <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
-        <li class="breadcrumb-item"><a href="{{ url_for('view_course', course_id=course.id) }}">{{ course.title }}</a></li>
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('my_courses') }}">My Courses</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('view_course', course_id=course.id) }}">{{ course.title }}</a>
+        </li>
         <li class="breadcrumb-item active">Manage Lessons</li>
       </ol>
     </nav>
 
+    <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
-      <h2 class="fw-bold text-dark mb-0">Manage Lessons – "{{ course.title }}"</h2>
+      <h2 class="fw-bold text-dark mb-0">Manage Lessons — “{{ course.title }}”</h2>
       <span class="badge bg-primary rounded-pill">{{ course.credits }} Total Credits</span>
     </div>
 
     <!-- Assigned Lessons -->
-    <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #198754;">
+    <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #198754;">
       <div class="card-header bg-white border-0">
-        <h5 class="mb-0 fw-semibold text-dark">Assigned Lessons ({{ lessons|length }})</h5>
+        <h5 class="card-title mb-0 fw-semibold text-dark">
+          Assigned Lessons
+          <span class="badge bg-secondary rounded-pill ms-2">{{ lessons|length }}</span>
+        </h5>
       </div>
-      <div class="card-body">
+
+      <div class="card-body p-0">
         {% if lessons %}
-          <div class="list-group">
+          <div class="list-group list-group-flush">
             {% for lesson in lessons %}
-              <div class="list-group-item">
-                <div class="d-flex justify-content-between align-items-start">
-                  <div>
-                    <h6 class="mb-1 text-dark">
+              <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1 text-dark fw-semibold">
                       {{ lesson.title }}
                       {% if lesson.status %}
                         <span class="badge rounded-pill ms-2
@@ -42,18 +54,38 @@
                           {{ lesson.status|title }}
                         </span>
                       {% endif %}
+                      {% if lesson.quiz %}
+                        <span class="badge bg-warning text-dark rounded-pill ms-1">Quiz</span>
+                      {% endif %}
                     </h6>
-                    <small class="text-muted">
-                      Credits: <span class="badge bg-secondary rounded-pill">{{ lesson.credits }}</span>
-                      {% if lesson.order %} • Order: #{{ lesson.order }}{% endif %}
-                      {% if lesson.created_at %} • Created: {{ lesson.created_at|kltime }}{% endif %}
-                    </small>
+
+                    <div class="small text-muted">
+                      <span class="badge bg-light text-dark border me-1">Credits: {{ lesson.credits }}</span>
+                      {% if lesson.order is not none %}
+                        <span class="badge bg-light text-dark border me-1">Order: #{{ lesson.order }}</span>
+                      {% endif %}
+                      {% if lesson.created_at %}
+                        <span>Created: {{ lesson.created_at|kltime }}</span>
+                      {% endif %}
+                      {% if lesson.deadline %}
+                        • <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}success{% endif %} rounded-pill">
+                          {{ lesson.deadline|kltime }}
+                          {% if lesson.deadline < now %}· Past Due{% else %}· Active{% endif %}
+                        </span>
+                      {% endif %}
+                    </div>
+
+                    {% if lesson.description %}
+                      <div class="text-muted mt-2">{{ lesson.description|truncate(160) }}</div>
+                    {% endif %}
                   </div>
-                  <div class="d-flex gap-2">
+
+                  <div class="d-flex flex-wrap gap-2">
                     <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
                        class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                       <i class="fas fa-eye me-1"></i> View
                     </a>
+
                     <form method="POST"
                           action="{{ url_for('remove_lesson_from_course', course_id=course.id, lesson_id=lesson.id) }}"
                           onsubmit="return confirm('Remove this lesson from the course?')">
@@ -63,49 +95,71 @@
                       </button>
                     </form>
                   </div>
+
                 </div>
               </div>
             {% endfor %}
           </div>
         {% else %}
-          <div class="alert alert-info mb-0">
-            <strong>No lessons assigned yet.</strong> Use the section below to add lessons to this course.
+          <div class="p-3">
+            <div class="alert alert-info mb-0 rounded-3">
+              <strong>No lessons assigned yet.</strong> Use the section below to add lessons to this course.
+            </div>
           </div>
         {% endif %}
       </div>
     </div>
 
-    <!-- Available Lessons to Add -->
-    <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #0dcaf0;">
+    <!-- Available Lessons -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0dcaf0;">
       <div class="card-header bg-white border-0">
-        <h5 class="mb-0 fw-semibold text-dark">Available Lessons to Add</h5>
+        <h5 class="card-title mb-0 fw-semibold text-dark">Available Lessons to Add</h5>
       </div>
-      <div class="card-body">
+
+      <div class="card-body p-0">
         {% if available_lessons %}
-          <div class="list-group">
+          <div class="list-group list-group-flush">
             {% for lesson in available_lessons %}
-              <div class="list-group-item">
-                <div class="d-flex justify-content-between align-items-start">
-                  <div>
-                    <h6 class="mb-1 text-dark">
+              <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1 text-dark fw-semibold">
                       {{ lesson.title }}
                       {% if lesson.lesson_type %}
-                        <span class="badge bg-info rounded-pill ms-2">{{ lesson.lesson_type }}</span>
+                        <span class="badge bg-info rounded-pill ms-2">{{ lesson.lesson_type|title }}</span>
+                      {% endif %}
+                      {% if lesson.quiz %}
+                        <span class="badge bg-warning text-dark rounded-pill ms-1">Quiz</span>
                       {% endif %}
                     </h6>
-                    <small class="text-muted">
-                      Credits: <span class="badge bg-secondary rounded-pill">{{ lesson.credits }}</span>
-                      {% if lesson.created_at %} • Created: {{ lesson.created_at|kltime }}{% endif %}
-                    </small>
+
+                    <div class="small text-muted">
+                      <span class="badge bg-light text-dark border me-1">Credits: {{ lesson.credits }}</span>
+                      {% if lesson.created_at %}
+                        <span>Created: {{ lesson.created_at|kltime }}</span>
+                      {% endif %}
+                      {% if lesson.status %}
+                        • <span class="badge rounded-pill
+                             {% if lesson.status == 'approved' %} bg-success
+                             {% elif lesson.status == 'pending' %} bg-warning text-dark
+                             {% else %} bg-danger {% endif %}">
+                            {{ lesson.status|title }}
+                          </span>
+                      {% endif %}
+                    </div>
+
                     {% if lesson.description %}
-                      <div class="mt-2"><small class="text-muted">{{ lesson.description|truncate(150) }}</small></div>
+                      <div class="text-muted mt-2">{{ lesson.description|truncate(160) }}</div>
                     {% endif %}
                   </div>
-                  <div class="d-flex gap-2">
+
+                  <div class="d-flex flex-wrap gap-2">
                     <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
                        class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
                       <i class="fas fa-eye me-1"></i> Preview
                     </a>
+
                     <form method="POST"
                           action="{{ url_for('add_lesson_to_course', course_id=course.id, lesson_id=lesson.id) }}">
                       <button type="submit"
@@ -114,22 +168,25 @@
                       </button>
                     </form>
                   </div>
+
                 </div>
               </div>
             {% endfor %}
           </div>
         {% else %}
-          <div class="alert alert-info mb-0">
-            <strong>No eligible lessons found.</strong>
-            <div class="mt-2 d-flex gap-2">
-              <a href="{{ url_for('create_lesson') }}"
-                 class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
-                <i class="fas fa-plus me-1"></i> Create Lesson
-              </a>
-              <a href="{{ url_for('my_lessons') }}"
-                 class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
-                <i class="fas fa-list me-1"></i> My Lessons
-              </a>
+          <div class="p-3">
+            <div class="alert alert-info mb-0 rounded-3">
+              <strong>No eligible lessons found.</strong>
+              <div class="mt-2 d-flex gap-2 flex-wrap">
+                <a href="{{ url_for('create_lesson') }}"
+                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-plus me-1"></i> Create Lesson
+                </a>
+                <a href="{{ url_for('my_lessons') }}"
+                   class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-list me-1"></i> My Lessons
+                </a>
+              </div>
             </div>
           </div>
         {% endif %}

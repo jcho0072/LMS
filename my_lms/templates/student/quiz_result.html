@@ -4,111 +4,113 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-8">
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item active">Quiz Results</li>
-            </ol>
-        </nav>
-        <!-- Quiz results summary card -->
-        <div class="card mb-4">
-            <!-- Header color based on score percentage -->
-            <div class="card-header bg-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %} text-white">
-                <h4 class="card-title mb-0">Quiz Results: {{ lesson.quiz.title }}</h4>
-            </div>
-            <div class="card-body">
-                <!-- Statistics row -->
-                <div class="row text-center">
-                    <div class="col-md-4">
-                        <h2>{{ correct_answers }}/{{ total_questions }}</h2>
-                        <small class="text-muted">Correct Answers</small>
-                    </div>
-                    <div class="col-md-4">
-                        <h2>{{ score_percentage }}%</h2>
-                        <small class="text-muted">Score</small>
-                    </div>
-                    <div class="col-md-4">
-                        <h2>
-                            <!-- Different evaluation based on score -->
-                            {% if score_percentage >= 80 %}
-                            Excellent!
-                            {% elif score_percentage >= 60 %}
-                            Good Job!
-                            {% else %}
-                            Keep Learning!
-                            {% endif %}
-                        </h2>
-                        <small class="text-muted">Result</small>
-                    </div>
-                </div>
-                <!-- Overall score display -->
-                <div class="text-center mt-4">
-                    <div class="display-4 text-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %}">
-                        {{ score_percentage }}%
-                    </div>
-                    <p class="text-muted">Overall Score</p>
-                </div>
-            </div>
+  <div class="col-md-10 col-lg-8">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item active">Quiz Results</li>
+      </ol>
+    </nav>
+
+    <!-- Summary Card -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header text-white bg-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %}" style="border-top-left-radius:1rem;border-top-right-radius:1rem;">
+        <h4 class="card-title mb-0">Results: {{ lesson.quiz.title }}</h4>
+      </div>
+      <div class="card-body text-center">
+        <div class="row g-4">
+          <div class="col-md-4">
+            <h2 class="fw-bold">{{ correct_answers }}/{{ total_questions }}</h2>
+            <p class="text-muted mb-0">Correct Answers</p>
+          </div>
+          <div class="col-md-4">
+            <h2 class="fw-bold">{{ score_percentage }}%</h2>
+            <p class="text-muted mb-0">Score</p>
+          </div>
+          <div class="col-md-4">
+            <h2 class="fw-bold">
+              {% if score_percentage >= 80 %}
+                <span class="text-success">Excellent!</span>
+              {% elif score_percentage >= 60 %}
+                <span class="text-warning">Good Job!</span>
+              {% else %}
+                <span class="text-danger">Keep Learning!</span>
+              {% endif %}
+            </h2>
+            <p class="text-muted mb-0">Evaluation</p>
+          </div>
         </div>
-        <!-- Traverse all questions to show detailed results -->
-        {% for question in lesson.quiz.questions %}
-        <div class="card mb-3">
-            <div class="card-header">
-                <h6 class="card-title mb-0">Question {{ loop.index }}</h6>
-            </div>
-            <div class="card-body">
-                <p class="fw-bold">{{ question.question_text }}</p>
-                <!-- Get user answer and correctness -->
-                {% set user_answer = user_answers.get(question.id|string) %}
-                {% set is_correct = user_answer and user_answer.is_correct %}
-                <!-- User answer display -->
-                <div class="alert alert-{% if is_correct %}success{% else %}danger{% endif %}">
-                    <strong>Your answer:</strong> 
-                    {% if user_answer %}
-                        {{ user_answer.option_text if user_answer.option_text else user_answer.answer_value }}
-                        <!-- Correct/incorrect badge -->
-                        {% if is_correct %}
-                        <span class="badge bg-success ms-2">Correct</span>
-                        {% else %}
-                        <span class="badge bg-danger ms-2">Incorrect</span>
-                        {% endif %}
-                    {% else %}
-                        <span class="text-muted">Not answered</span>
-                        <span class="badge bg-danger ms-2">Incorrect</span>
-                    {% endif %}
-                </div>
-                <!-- If answer is wrong, show correct answer -->
-                {% if not is_correct %}
-                <div class="alert alert-info">
-                    <strong>Correct answer:</strong>
-                    {% if question.question_type == 'multiple_choice' %}
-                        {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
-                    {% elif question.question_type == 'true_false' %}
-                        {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
+
+        <div class="mt-4">
+          <div class="display-5 fw-bold text-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %}">
+            {{ score_percentage }}%
+          </div>
+          <small class="text-muted">Overall Performance</small>
         </div>
-        {% endfor %}
-        <!-- Bottom action buttons -->
-        <div class="card">
-            <div class="card-body text-center">
-                <div class="d-grid gap-2 d-md-flex justify-content-center">
-                    <!-- Back to lessons button -->
-                    <a href="{{ url_for('view_course_lessons', course_id=course_id) }}" class="btn btn-primary">
-                        <i class="fas fa-arrow-left"></i> Back to Lessons
-                    </a>
-                    <!-- My courses button -->
-                    <a href="{{ url_for('student_my_courses') }}" class="btn btn-secondary">
-                        <i class="fas fa-list"></i> My Courses
-                    </a>
-                </div>
-            </div>
-        </div>
+      </div>
     </div>
+
+    <!-- Question Results -->
+    {% for question in lesson.quiz.questions %}
+    {% set user_answer = user_answers.get(question.id|string) %}
+    {% set is_correct = user_answer and user_answer.is_correct %}
+    <div class="card shadow-sm border-0 rounded-4 mb-3">
+      <div class="card-header bg-light border-0">
+        <h6 class="card-title mb-0 fw-semibold text-dark">
+          Question {{ loop.index }} of {{ total_questions }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <p class="fw-bold">{{ question.question_text }}</p>
+
+        <!-- User answer -->
+        <div class="alert rounded-4 alert-{% if is_correct %}success{% else %}danger{% endif %}">
+          <strong>Your Answer:</strong>
+          {% if user_answer %}
+            {{ user_answer.option_text if user_answer.option_text else user_answer.answer_value }}
+            {% if is_correct %}
+              <span class="badge bg-success ms-2">Correct</span>
+            {% else %}
+              <span class="badge bg-danger ms-2">Incorrect</span>
+            {% endif %}
+          {% else %}
+            <span class="text-muted">Not answered</span>
+            <span class="badge bg-danger ms-2">Incorrect</span>
+          {% endif %}
+        </div>
+
+        <!-- Correct answer if wrong -->
+        {% if not is_correct %}
+        <div class="alert alert-info rounded-4">
+          <strong>Correct Answer:</strong>
+          {% if question.options %}
+            {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <!-- Bottom Actions -->
+    <div class="card shadow-sm border-0 rounded-4 mt-4">
+      <div class="card-body text-center">
+        <div class="d-grid gap-2 d-md-flex justify-content-center">
+          <a href="{{ url_for('view_course_lessons', course_id=course_id) }}"
+             class="btn btn-outline-primary rounded-pill shadow">
+            <i class="fas fa-arrow-left me-1"></i> Back to Lessons
+          </a>
+          <a href="{{ url_for('student_my_courses') }}"
+             class="btn btn-outline-secondary rounded-pill shadow">
+            <i class="fas fa-list me-1"></i> My Courses
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 {% endblock %}
