@@ -74,7 +74,6 @@ def register_routes(app):
         if request.method == 'POST':
             # Obtain form data
             title = request.form.get('title')
-            credits = request.form.get('credits')
             description = request.form.get('description')
             
             # Vertify data
@@ -83,23 +82,14 @@ def register_routes(app):
                 flash('Course title is required.', 'danger')
                 errors = True
             
-            if not credits or not credits.isdigit():
-                flash('Please select a valid credit value.', 'danger')
-                errors = True
-            else:
-                credits = int(credits)
-                if credits < 1 or credits > 6:
-                    flash('Credit value must be between 1 and 6.', 'danger')
-                    errors = True
-            
             # If any errors, return to create course page
             if errors:
                 return render_template('instructor/create_course.html')
             
-            # Create new course as draft
+            # Create new course as draft with default credit value of 0
             new_course = Course(
                 title=title,
-                credits=credits,
+                credits=0,  # Default credit value
                 description=description,
                 instructor_id=current_user.id, 
                 status='draft'
@@ -109,7 +99,7 @@ def register_routes(app):
             db.session.add(new_course)
             db.session.commit()
             
-            flash(f'Course "{title}" ({credits} credits) created successfully as draft!', 'success')
+            flash(f'Course "{title}" created successfully as draft!', 'success')
             return redirect(url_for('my_courses'))
         
         return render_template('instructor/create_course.html')
@@ -897,7 +887,6 @@ def register_routes(app):
         if request.method == 'POST':
             # Obtain form data
             title = request.form.get('title')
-            credits = request.form.get('credits')
             description = request.form.get('description')
             
             # Verify data
@@ -906,22 +895,12 @@ def register_routes(app):
                 flash('Course title is required.', 'danger')
                 errors = True
             
-            if not credits or not credits.isdigit():
-                flash('Please select a valid credit value.', 'danger')
-                errors = True
-            else:
-                credits = int(credits)
-                if credits < 1 or credits > 6:
-                    flash('Credit value must be between 1 and 6.', 'danger')
-                    errors = True
-            
             # If any errors, return to edit course page
             if errors:
                 return render_template('instructor/edit_course.html', course=course)
             
-            # Update course
+            # Update course (keep existing credits value)
             course.title = title
-            course.credits = credits
             course.description = description
             db.session.commit()
             
