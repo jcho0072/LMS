@@ -1,6 +1,5 @@
 from flask import Flask
 from flask_login import LoginManager
-from flask_migrate import Migrate
 from config import Config
 from models import db, User, Lesson
 import pytz
@@ -24,7 +23,6 @@ app.config.from_object(Config)
 # Initialize extensions
 db.init_app(app)
 login_manager.init_app(app)
-migrate = Migrate(app, db)  # <-- NEW: Flask-Migrate setup
 
 @app.template_filter('kltime')
 def kltime_filter(utc_time):
