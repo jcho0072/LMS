@@ -4,282 +4,318 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
-                <li class="breadcrumb-item active">{{ course.title }}</li>
-            </ol>
-        </nav>
-        <!-- Page title and credits badge -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>{{ course.title }}</h2>
-            <span class="badge bg-primary fs-6">{{ course.credits }} Credits</span>
-        </div>
-        <div class="row">
-            <div class="col-md-8">
-                <div class="card mb-4">
-                    <!-- Course information card -->
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Course Information</h5>
-                    </div>
-                    <div class="card-body">
-                        <!-- Course status display -->
-                        <div class="mb-3">
-                            <strong>Status:</strong> 
-                            <span class="badge 
-                                {% if course.status == 'approved' %}bg-success
-                                {% elif course.status == 'pending' %}bg-warning text-dark
-                                {% elif course.status == 'draft' %}bg-warning text-dark
-                                {% elif course.status == 'archived' %}bg-secondary
-                                {% else %}bg-danger{% endif %}">
-                                {{ course.status|title }}
-                            </span>
-                            {% if course.status == 'pending' %}
-                            <span class="text-muted ms-2">Waiting for administrator approval</span>
-                            {% elif course.status == 'draft' %}
-                            <span class="text-muted ms-2">Draft course - not visible to students</span>
-                            {% elif course.status == 'archived' %}
-                            <span class="text-muted ms-2">Archived course - not visible to new students</span>
-                            {% endif %}
-                        </div>
-                        <!-- Instructor information -->
-                        <div class="mb-3">
-                            <strong>Instructor:</strong> 
-                            {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
-                            {{ course.instructor.first_name }} {{ course.instructor.last_name }}
-                        </div>
-                         <!-- Credits information -->
-                        <div class="mb-3">
-                            <strong>Credits:</strong> 
-                            <span class="badge bg-primary">{{ course.credits }}</span>
-                        </div>
-                        <!-- Creation time -->
-                        <div class="mb-3">
-                            <strong>Created:</strong> {{ course.created_at|kltime }}
-                        </div>
-                        <!-- Course ID -->
-                        <div class="mb-3">
-                            <strong>Course ID:</strong> {{ course.id }}
-                        </div>
-                        <!-- Course description -->
-                        {% if course.description %}
-                        <div>
-                            <strong>Description:</strong>
-                            <p class="mt-2">{{ course.description }}</p>
-                        </div>
-                        {% else %}
-                        <!-- No description reminder -->
-                        <div class="alert alert-info">
-                            <strong>No description provided.</strong>
-                            <p class="mb-0 mt-2">Consider adding a description to help students understand what this course is about.</p>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-                <!-- Recent activity card -->
-                <div class="card mb-4">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Recent Activity</h5>
-                    </div>
-                    <div class="card-body">
-                        {% if course.lessons %}
-                        <div class="list-group">
-                            <!-- Traverse all lessons -->
-                            {% for lesson in course.lessons|sort(attribute='order') %}
-                            <div class="list-group-item">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <div>
-                                        <h6 class="mb-1">{{ lesson.title }}</h6>
-                                        <small class="text-muted">
-                                            Type: <span class="badge bg-info">{{ lesson.lesson_type }}</span>
-                                            • Status: <span class="badge 
-                                                {% if lesson.status == 'approved' %}bg-success
-                                                {% elif lesson.status == 'pending' %}bg-warning
-                                                {% else %}bg-danger{% endif %}">
-                                                {{ lesson.status }}
-                                            </span>
-                                            • Created: {{ lesson.created_at|kltime }}
-                                        </small>
-                                    </div>
-                                    <span class="badge bg-secondary">#{{ lesson.order }}</span>
-                                </div>
-                            </div>
-                            {% endfor %}
-                        </div>
-                        {% else %}
-                        <!-- No lessons reminder -->
-                        <div class="alert alert-info">
-                            <h6>No lessons created yet</h6>
-                            <p class="mb-0">Start building your course by adding lessons and content.</p>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card mb-4">
-                    <!-- Enrollment statistics card -->
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="card-title mb-0">Enrollment Statistics</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="text-center mb-3">
-                            <h2>{{ course.students|length }}</h2>
-                            <p class="text-muted">Students Enrolled</p>
-                        </div>
-                        <div class="text-center">
-                            <h2>{{ course.credits * course.students|length }}</h2>
-                            <p class="text-muted">Total Credits Awarded</p>
-                        </div>
-                    </div>
-                </div>
-                <!-- Content overview card -->
-                <div class="card mb-4">
-                    <div class="card-header bg-success text-white">
-                        <h5 class="card-title mb-0">Content Overview</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="text-center mb-3">
-                            <h2>{{ course.lessons|length }}</h2>
-                            <p class="text-muted">Total Lessons</p>
-                        </div>
-                        <div class="text-center">
-                            <h2>{{ course.lessons|selectattr('lesson_type', 'equalto', 'quiz')|list|length }}</h2>
-                            <p class="text-muted">Quizzes</p>
-                        </div>
-                    </div>
-                </div>
-                <!-- Course management card -->
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Course Management</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="d-grid gap-2">
-                            <!-- Manage Lessons Button -->
-                            <a href="{{ url_for('course_lessons', course_id=course.id) }}" class="btn btn-primary">
-                                <i class="fas fa-book"></i> Manage Lessons ({{ course.lessons|length }})
-                            </a>
-                            
-                            <!-- Manage Students Button (only for published/archived courses) -->
-                            {% if course.status in ['approved', 'archived'] %}
-                            <a href="{{ url_for('manage_students', course_id=course.id) }}" class="btn btn-info">
-                                <i class="fas fa-users"></i> Manage Students ({{ course.students|length }})
-                            </a>
-                            {% else %}
-                            <button class="btn btn-info" disabled>
-                                <i class="fas fa-users"></i> Manage Students (Not available for draft courses)
-                            </button>
-                            {% endif %}
-                            
-                            <!-- Course-specific actions -->
-                            {% if course.status == 'draft' %}
-                            <a href="{{ url_for('edit_course', course_id=course.id) }}" class="btn btn-warning">
-                                <i class="fas fa-edit"></i> Edit Course
-                            </a>
-                            <form method="POST" action="{{ url_for('publish_course', course_id=course.id) }}" class="d-inline">
-                                <button type="submit" class="btn btn-success w-100">
-                                    <i class="fas fa-paper-plane"></i> Publish Course
-                                </button>
-                            </form>
-                            <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
-                                  onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
-                                <button type="submit" class="btn btn-outline-danger w-100">
-                                    <i class="fas fa-trash"></i> Delete Course
-                                </button>
-                            </form>
-                            {% elif course.status == 'pending' %}
-                            <button class="btn btn-outline-secondary w-100" disabled>
-                                <i class="fas fa-clock"></i> Waiting for Admin Approval
-                            </button>
-                            <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
-                                  onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
-                                <button type="submit" class="btn btn-outline-danger w-100">
-                                    <i class="fas fa-trash"></i> Delete Course
-                                </button>
-                            </form>
-                            {% elif course.status == 'approved' %}
-                            <form method="POST" action="{{ url_for('archive_course', course_id=course.id) }}" class="d-inline">
-                                <button type="submit" class="btn btn-outline-warning w-100">
-                                    <i class="fas fa-archive"></i> Archive Course
-                                </button>
-                            </form>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-                <!-- Quick links card -->
-                <div class="card mt-4">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Quick Links</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="list-group list-group-flush">
-                            <!-- Back to My Courses link -->
-                            <a href="{{ url_for('my_courses') }}" class="list-group-item list-group-item-action">
-                                <i class="fas fa-arrow-left"></i> Back to My Courses
-                            </a>
-                            <!-- Return to Dashboard link -->
-                            <a href="{{ url_for('instructor_dashboard') }}" class="list-group-item list-group-item-action">
-                                <i class="fas fa-tachometer-alt"></i> Return to Dashboard
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Course progress -->
-        <div class="row mt-4">
-            <div class="col-12">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Course Progress</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row text-center">
-                            <!-- Content completion statistics -->
-                            <div class="col-md-3">
-                                <div class="card bg-light">
-                                    <div class="card-body">
-                                        <h4 class="text-primary">{{ ((course.lessons|length > 0) * 100)|default(0) }}%</h4>
-                                        <p class="text-muted">Content Complete</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- Active students statistics -->
-                            <div class="col-md-3">
-                                <div class="card bg-light">
-                                    <div class="card-body">
-                                        <h4 class="text-success">{{ course.students|length }}</h4>
-                                        <p class="text-muted">Active Students</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- Video lessons statistics -->
-                            <div class="col-md-3">
-                                <div class="card bg-light">
-                                    <div class="card-body">
-                                        <h4 class="text-info">{{ course.lessons|selectattr('lesson_type', 'equalto', 'video')|list|length }}</h4>
-                                        <p class="text-muted">Video Lessons</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- Quizzes statistics -->
-                            <div class="col-md-3">
-                                <div class="card bg-light">
-                                    <div class="card-body">
-                                        <h4 class="text-warning">{{ course.lessons|selectattr('lesson_type', 'equalto', 'quiz')|list|length }}</h4>
-                                        <p class="text-muted">Quizzes</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item active">{{ course.title }}</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">{{ course.title }}</h2>
+      <span class="badge bg-primary rounded-pill fs-6">{{ course.credits }} Credits</span>
     </div>
+
+    <div class="row">
+      <div class="col-md-8">
+
+        <!-- Course Information -->
+        <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #0d6efd;">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Course Information</h5>
+          </div>
+          <div class="card-body">
+
+            <!-- Status -->
+            <div class="mb-3">
+              <strong>Status:</strong>
+              <span class="badge rounded-pill
+                {% if course.status == 'approved' %} bg-success
+                {% elif course.status in ['pending','draft'] %} bg-warning text-dark
+                {% elif course.status == 'archived' %} bg-secondary
+                {% else %} bg-danger {% endif %}">
+                {{ course.status|title }}
+              </span>
+              {% if course.status == 'pending' %}
+                <span class="text-muted ms-2">Waiting for administrator approval</span>
+              {% elif course.status == 'draft' %}
+                <span class="text-muted ms-2">Draft course — not visible to students</span>
+              {% elif course.status == 'archived' %}
+                <span class="text-muted ms-2">Archived — not visible to new students</span>
+              {% endif %}
+            </div>
+
+            <!-- Instructor -->
+            <div class="mb-3">
+              <strong>Instructor:</strong>
+              {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
+              {{ course.instructor.first_name }} {{ course.instructor.last_name }}
+            </div>
+
+            <!-- Credits -->
+            <div class="mb-3">
+              <strong>Credits:</strong>
+              <span class="badge bg-primary rounded-pill">{{ course.credits }}</span>
+            </div>
+
+            <!-- Created -->
+            <div class="mb-3">
+              <strong>Created:</strong> {{ course.created_at|kltime }}
+            </div>
+
+            <!-- ID -->
+            <div class="mb-3">
+              <strong>Course ID:</strong> {{ course.id }}
+            </div>
+
+            <!-- Description -->
+            {% if course.description %}
+              <div>
+                <strong>Description:</strong>
+                <div class="border p-3 bg-light rounded mt-2">
+                  {{ course.description }}
+                </div>
+              </div>
+            {% else %}
+              <div class="alert alert-info">
+                <strong>No description provided.</strong>
+                <p class="mb-0 mt-2">Consider adding a description to help students understand what this course is about.</p>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #6c757d;">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Recent Activity</h5>
+          </div>
+          <div class="card-body">
+            {% if course.lessons %}
+              <div class="list-group">
+                {% for lesson in course.lessons|sort(attribute='order') %}
+                  <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center">
+                      <div>
+                        <h6 class="mb-1 text-dark">{{ lesson.title }}</h6>
+                        <small class="text-muted">
+                          Type: <span class="badge bg-info rounded-pill">{{ lesson.lesson_type }}</span>
+                          • Status: <span class="badge rounded-pill
+                            {% if lesson.status == 'approved' %} bg-success
+                            {% elif lesson.status == 'pending' %} bg-warning text-dark
+                            {% else %} bg-danger {% endif %}">
+                            {{ lesson.status }}
+                          </span>
+                          • Created: {{ lesson.created_at|kltime }}
+                        </small>
+                      </div>
+                      <span class="badge bg-secondary rounded-pill">#{{ lesson.order }}</span>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="alert alert-info mb-0">
+                <h6 class="mb-1">No lessons created yet</h6>
+                <p class="mb-0">Start building your course by adding lessons and content.</p>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+      </div>
+
+      <div class="col-md-4">
+
+        <!-- Enrollment Statistics -->
+        <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #0d6efd;">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Enrollment Statistics</h5>
+          </div>
+          <div class="card-body">
+            <div class="text-center mb-3">
+              <div class="display-6 fw-bold text-dark">{{ course.students|length }}</div>
+              <p class="text-muted mb-0">Students Enrolled</p>
+            </div>
+            <div class="text-center">
+              <div class="display-6 fw-bold text-dark">{{ course.credits * course.students|length }}</div>
+              <p class="text-muted mb-0">Total Credits Awarded</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Content Overview -->
+        <div class="card mb-4 shadow-sm border-0 rounded-4" style="border-top:4px solid #198754;">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Content Overview</h5>
+          </div>
+          <div class="card-body">
+            <div class="text-center mb-3">
+              <div class="display-6 fw-bold text-dark">{{ course.lessons|length }}</div>
+              <p class="text-muted mb-0">Total Lessons</p>
+            </div>
+            <div class="text-center">
+              <div class="display-6 fw-bold text-dark">{{ course.lessons|selectattr('lesson_type','equalto','quiz')|list|length }}</div>
+              <p class="text-muted mb-0">Quizzes</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Course Management -->
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Course Management</h5>
+          </div>
+          <div class="card-body">
+            <div class="d-grid gap-2">
+
+              <!-- Manage Lessons -->
+              <a href="{{ url_for('course_lessons', course_id=course.id) }}"
+                 class="btn btn-outline-primary rounded-pill shadow text-dark">
+                <i class="fas fa-book me-1"></i> Manage Lessons ({{ course.lessons|length }})
+              </a>
+
+              <!-- Manage Students -->
+              {% if course.status in ['approved', 'archived'] %}
+                <a href="{{ url_for('manage_students', course_id=course.id) }}"
+                   class="btn btn-outline-info rounded-pill shadow text-dark">
+                  <i class="fas fa-users me-1"></i> Manage Students ({{ course.students|length }})
+                </a>
+              {% else %}
+                <button class="btn btn-outline-info rounded-pill shadow text-dark" disabled>
+                  <i class="fas fa-users me-1"></i> Manage Students (Not available for draft courses)
+                </button>
+              {% endif %}
+
+              <!-- Course-specific actions -->
+              {% if course.status == 'draft' %}
+
+                <a href="{{ url_for('edit_course', course_id=course.id) }}"
+                   class="btn btn-outline-warning rounded-pill shadow text-dark">
+                  <i class="fas fa-edit me-1"></i> Edit Course
+                </a>
+
+                <form method="POST" action="{{ url_for('publish_course', course_id=course.id) }}" class="d-inline">
+                  <button type="submit"
+                          class="btn btn-outline-success w-100 rounded-pill shadow text-dark">
+                    <i class="fas fa-paper-plane me-1"></i> Publish Course
+                  </button>
+                </form>
+
+                <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
+                      onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
+                  <button type="submit"
+                          class="btn btn-outline-danger w-100 rounded-pill shadow text-dark">
+                    <i class="fas fa-trash me-1"></i> Delete Course
+                  </button>
+                </form>
+
+              {% elif course.status == 'pending' %}
+
+                <button class="btn btn-outline-secondary w-100 rounded-pill shadow text-dark" disabled>
+                  <i class="fas fa-clock me-1"></i> Waiting for Admin Approval
+                </button>
+
+                <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
+                      onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
+                  <button type="submit"
+                          class="btn btn-outline-danger w-100 rounded-pill shadow text-dark">
+                    <i class="fas fa-trash me-1"></i> Delete Course
+                  </button>
+                </form>
+
+              {% elif course.status == 'approved' %}
+
+                <form method="POST" action="{{ url_for('archive_course', course_id=course.id) }}" class="d-inline">
+                  <button type="submit"
+                          class="btn btn-outline-warning w-100 rounded-pill shadow text-dark">
+                    <i class="fas fa-archive me-1"></i> Archive Course
+                  </button>
+                </form>
+
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Links -->
+        <div class="card mt-4 shadow-sm border-0 rounded-4">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Quick Links</h5>
+          </div>
+          <div class="card-body">
+            <div class="d-grid gap-2">
+              <a href="{{ url_for('my_courses') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+                <i class="fas fa-arrow-left me-1"></i> Back to My Courses
+              </a>
+              <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+                <i class="fas fa-tachometer-alt me-1"></i> Return to Dashboard
+              </a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Course Progress -->
+    <div class="row mt-4">
+      <div class="col-12">
+        <div class="card shadow-sm border-0 rounded-4" style="border-top:4px solid #0dcaf0;">
+          <div class="card-header bg-white border-0">
+            <h5 class="card-title mb-0 fw-semibold text-dark">Course Progress</h5>
+          </div>
+          <div class="card-body">
+            <div class="row text-center g-3">
+              <div class="col-md-3">
+                <div class="card bg-white shadow-sm border-0 rounded-3">
+                  <div class="card-body">
+                    <div class="display-6 fw-bold text-primary">
+                      {{ ((course.lessons|length > 0) * 100)|default(0) }}%
+                    </div>
+                    <p class="text-muted mb-0">Content Complete</p>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card bg-white shadow-sm border-0 rounded-3">
+                  <div class="card-body">
+                    <div class="display-6 fw-bold text-success">{{ course.students|length }}</div>
+                    <p class="text-muted mb-0">Active Students</p>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card bg-white shadow-sm border-0 rounded-3">
+                  <div class="card-body">
+                    <div class="display-6 fw-bold text-info">
+                      {{ course.lessons|selectattr('lesson_type','equalto','video')|list|length }}
+                    </div>
+                    <p class="text-muted mb-0">Video Lessons</p>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card bg-white shadow-sm border-0 rounded-3">
+                  <div class="card-body">
+                    <div class="display-6 fw-bold text-warning">
+                      {{ course.lessons|selectattr('lesson_type','equalto','quiz')|list|length }}
+                    </div>
+                    <p class="text-muted mb-0">Quizzes</p>
+                  </div>
+                </div>
+              </div>
+            </div> <!-- row -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
 </div>
 {% endblock %}
