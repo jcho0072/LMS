@@ -4,6 +4,7 @@ from datetime import datetime
 import pytz
 from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson
 from utils.file_handling import save_uploaded_file
+from sqlalchemy import func
 
 def parse_deadline_with_timezone(deadline_str):
     """
@@ -22,6 +23,16 @@ def parse_deadline_with_timezone(deadline_str):
     utc_dt = kl_dt.astimezone(pytz.utc)
     
     return utc_dt
+
+def recompute_course_credits(course_id: int) -> None:
+    total = db.session.query(func.coalesce(func.sum(Lesson.credits), 0)) \
+        .join(CourseLesson, CourseLesson.lesson_id == Lesson.id) \
+        .filter(CourseLesson.course_id == course_id) \
+        .scalar()
+    course = Course.query.get(course_id)
+    if course is not None:
+        course.credits = int(total or 0)
+        db.session.commit()
 
 def register_routes(app):
     """
@@ -256,6 +267,7 @@ def register_routes(app):
             course_lesson = CourseLesson(course_id=course_id, lesson_id=lesson_id)
             db.session.add(course_lesson)
             db.session.commit()
+            recompute_course_credits(course_id)
             flash(f'Lesson "{lesson.title}" has been added to the course.', 'success')
         
         return redirect(url_for('course_lessons', course_id=course_id))
@@ -286,6 +298,7 @@ def register_routes(app):
             lesson = Lesson.query.get(lesson_id)
             db.session.delete(course_lesson)
             db.session.commit()
+            recompute_course_credits(course_id)
             flash(f'Lesson "{lesson.title}" has been removed from the course.', 'info')
         else:
             flash('This lesson is not assigned to this course.', 'warning')
@@ -543,6 +556,7 @@ def register_routes(app):
             video_url = request.form.get('video_url', '').strip() if has_video else None
             quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
             quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
+            credits = int(request.form.get('credits', 1) or 1)
             
             # Verify data
             errors = False
@@ -621,9 +635,9 @@ def register_routes(app):
                 order=int(order),
                 deadline=parse_deadline_with_timezone(deadline_str),
                 instructor_id=current_user.id,
-                status='pending'
+                status='pending',
+                credits=credits
             )
-            
             db.session.add(new_lesson)
             db.session.flush()
             
@@ -676,6 +690,7 @@ def register_routes(app):
             video_url = request.form.get('video_url', '').strip() if has_video else None
             quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
             quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
+            credits = int(request.form.get('credits', lesson.credits or 1))
             
             # Verify data
             errors = False
@@ -758,6 +773,7 @@ def register_routes(app):
             lesson.order = int(order)
             lesson.deadline = parse_deadline_with_timezone(deadline_str)
             lesson.status = 'pending'  # Reset to pending after edit
+            lesson.credits = credits
             
             # Update content fields
             if has_text:
@@ -806,6 +822,13 @@ def register_routes(app):
                 db.session.delete(lesson.quiz)
             
             db.session.commit()
+
+            affected_course_ids = [
+                cid for (cid,) in db.session.query(CourseLesson.course_id)
+                    .filter_by(lesson_id=lesson.id).all()
+            ]
+            for cid in set(affected_course_ids):
+                recompute_course_credits(cid)  # NEW
             
             # If quiz was newly created, redirect to manage quiz questions
             if has_quiz and quiz_was_created:
@@ -857,11 +880,19 @@ def register_routes(app):
             
             db.session.delete(lesson.quiz)
         
+        affected_course_ids = [
+            cid for (cid,) in db.session.query(CourseLesson.course_id)
+                .filter_by(lesson_id=lesson_id).all()
+        ]
+
         # Remove lesson from all courses
         CourseLesson.query.filter_by(lesson_id=lesson_id).delete()
         
         db.session.delete(lesson)
         db.session.commit()
+
+        for cid in set(affected_course_ids):
+            recompute_course_credits(cid)
         
         flash('Lesson deleted successfully!', 'success')
         return redirect(url_for('my_lessons'))
