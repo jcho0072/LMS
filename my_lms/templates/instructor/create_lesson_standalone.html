@@ -26,15 +26,30 @@
             <h5 class="fw-semibold text-dark mb-3">Basic Information</h5>
             
             <div class="row">
-              <div class="col-md-8 mb-3">
+              <div class="col-md-6 mb-3">
                 <label for="title" class="form-label fw-semibold">Lesson Title *</label>
                 <input type="text" class="form-control" id="title" name="title" 
                        value="{% if title %}{{ title }}{% elif lesson %}{{ lesson.title }}{% endif %}" required>
               </div>
-              <div class="col-md-4 mb-3">
+              <div class="col-md-3 mb-3">
                 <label for="order" class="form-label fw-semibold">Order</label>
                 <input type="number" class="form-control" id="order" name="order" 
                        value="{% if order %}{{ order }}{% elif lesson %}{{ lesson.order }}{% else %}0{% endif %}" min="0">
+              </div>
+              <div class="col-md-3 mb-3">
+                <label for="credits" class="form-label fw-semibold">Lesson Credits *</label>
+                <select class="form-select" id="credits" name="credits" required>
+                  {% for i in range(1,7) %}
+                  <option value="{{ i }}"
+                    {% if credits is defined and credits == i %}
+                      selected
+                    {% elif lesson and lesson.credits == i %}
+                      selected
+                    {% endif %}>
+                    {{ i }}
+                  </option>
+                  {% endfor %}
+                </select>
               </div>
             </div>
 
@@ -184,9 +199,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-    // Initial toggle
     toggleSections();
-    // Add event listeners
     checkboxes.forEach(checkboxId => {
         document.getElementById(checkboxId).addEventListener('change', toggleSections);
     });

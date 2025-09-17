@@ -4,48 +4,44 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card">
-            <div class="card-header">
-                <h4 class="card-title mb-0">Create New Course</h4>
-            </div>
-            <div class="card-body">
-                <!-- Create Course Form -->
-                <form method="POST" action="{{ url_for('create_course') }}">
-                    <div class="mb-3">
-                        <!-- Course Title Input Field -->
-                        <label for="title" class="form-label">Course Title *</label>
-                        <input type="text" class="form-control" id="title" name="title" required>
-                    </div>
-                    <!-- Course Credits Select Dropdown -->
-                    <div class="mb-3">
-                        <label for="credits" class="form-label">Course Credits *</label>
-                        <select class="form-select" id="credits" name="credits" required>
-                            <option value="">Select credit value...</option>
-                            <option value="1">1 Credit</option>
-                            <option value="2">2 Credits</option>
-                            <!-- Default selected option -->
-                            <option value="3" selected>3 Credits (Default)</option>
-                            <option value="4">4 Credits</option>
-                            <option value="5">5 Credits</option>
-                            <option value="6">6 Credits</option>
-                        </select>
-                        <div class="form-text">Typically 3 credits for a standard course.</div>
-                    </div>
-                    <!-- Course Description -->
-                    <div class="mb-3">
-                        <label for="description" class="form-label">Course Description</label>
-                        <textarea class="form-control" id="description" name="description" rows="4" placeholder="Describe the course content, learning objectives, prerequisites..."></textarea>
-                    </div>
-                    <div class="d-grid gap-2 d-md-flex">
-                        <!-- Create Course Button -->
-                        <button type="submit" class="btn btn-primary">Create Course</button>
-                        <!-- Cancel Button -->
-                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-secondary">Cancel</a>
-                    </div>
-                </form>
-            </div>
-        </div>
+  <div class="col-lg-8">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Create New Course</h2>
+      <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+      </a>
     </div>
+
+    <!-- Form -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-body p-4">
+        <form method="POST" action="{{ url_for('create_course') }}">
+          <!-- Course Title -->
+          <div class="mb-4">
+            <label for="title" class="form-label fw-semibold">Course Title *</label>
+            <input type="text" class="form-control" id="title" name="title" placeholder="Enter course title..." required>
+          </div>
+
+          <!-- Course Description -->
+          <div class="mb-4">
+            <label for="description" class="form-label fw-semibold">Course Description</label>
+            <textarea class="form-control" id="description" name="description" rows="4" 
+                      placeholder="Describe the course content, learning objectives, prerequisites..."></textarea>
+          </div>
+
+          <!-- Buttons -->
+          <div class="d-flex justify-content-between">
+            <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill">
+              <i class="fas fa-times me-2"></i>Cancel
+            </a>
+            <button type="submit" class="btn btn-success rounded-pill">
+              <i class="fas fa-save me-2"></i>Create Course
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 </div>
 {% endblock %}
