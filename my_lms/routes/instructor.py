@@ -24,6 +24,14 @@ def parse_deadline_with_timezone(deadline_str):
     
     return utc_dt
 
+def _parse_credits(raw: str | None, min_value: int = 1, max_value: int = 6) -> int | None:
+    """Return an int within [min_value, max_value], or None if invalid/out of range."""
+    try:
+        v = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return v if min_value <= v <= max_value else None
+
 def recompute_course_credits(course_id: int) -> None:
     total = db.session.query(func.coalesce(func.sum(Lesson.credits), 0)) \
         .join(CourseLesson, CourseLesson.lesson_id == Lesson.id) \
@@ -556,7 +564,6 @@ def register_routes(app):
             video_url = request.form.get('video_url', '').strip() if has_video else None
             quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
             quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
-            credits = int(request.form.get('credits', 1) or 1)
             
             # Verify data
             errors = False
@@ -588,7 +595,13 @@ def register_routes(app):
             if has_quiz and not quiz_description:
                 flash('Quiz description is required when quiz is selected.', 'danger')
                 errors = True
-            
+
+            credits_raw = request.form.get('credits')
+            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
+            if credits is None:
+                flash('Credits must be an integer between 1 and 6.', 'danger')
+                errors = True
+
             # Handle file uploading
             file_path = None
             if has_file:
@@ -621,7 +634,8 @@ def register_routes(app):
                     'content': content,
                     'video_url': video_url,
                     'quiz_title': quiz_title,
-                    'quiz_description': quiz_description
+                    'quiz_description': quiz_description,
+                    'credits' : credits_raw
                 }
                 return render_template('instructor/create_lesson_standalone.html', **form_data)
             
@@ -690,7 +704,6 @@ def register_routes(app):
             video_url = request.form.get('video_url', '').strip() if has_video else None
             quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
             quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
-            credits = int(request.form.get('credits', lesson.credits or 1))
             
             # Verify data
             errors = False
@@ -723,6 +736,12 @@ def register_routes(app):
                 flash('Quiz description is required when quiz is selected.', 'danger')
                 errors = True
             
+            credits_raw = request.form.get('credits')
+            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
+            if credits is None:
+                flash('Credits must be an integer between 1 and 6.', 'danger')
+                errors = True
+
             # Debug information
             print(f"Debug - has_text: {has_text}, has_video: {has_video}, has_file: {has_file}, has_quiz: {has_quiz}")
             print(f"Debug - content: '{content}', video_url: '{video_url}', quiz_title: '{quiz_title}'")
@@ -763,7 +782,8 @@ def register_routes(app):
                     'content': content,
                     'video_url': video_url,
                     'quiz_title': quiz_title,
-                    'quiz_description': quiz_description
+                    'quiz_description': quiz_description,
+                    'credits' : credits_raw
                 }
                 return render_template('instructor/create_lesson_standalone.html', lesson=lesson, **form_data)
             
