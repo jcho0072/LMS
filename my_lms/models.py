@@ -77,6 +77,9 @@ class CourseEnrollment(db.Model):
     student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     enrolled_at = db.Column(db.DateTime, default=db.func.current_timestamp()) # Time of enrollment
     
+    status = db.Column(db.String(20), nullable=False, default='in_progress')  # 'in_progress' | 'pass' | 'fail'
+    must_reenroll = db.Column(db.Boolean, nullable=False, default=False)
+
     # Avoid repeated enrollment
     __table_args__ = (db.UniqueConstraint('course_id', 'student_id', name='_course_student_uc'),)
 

@@ -2,6 +2,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
 from models import Course, CourseEnrollment, Lesson, QuizSubmission, QuizAnswer, QuizOption, db, CourseLesson
+from progress import update_enrollment_status
 
 def register_routes(app):
     """
@@ -75,8 +76,16 @@ def register_routes(app):
         # Check if the course has been enrolled before by the student
         existing_enrollment = CourseEnrollment.query.filter_by(
             course_id=course_id, student_id=current_user.id).first()
+        
         if existing_enrollment:
-            flash('You are already enrolled in this course.', 'warning')
+            if getattr(existing_enrollment, "must_reenroll", False):
+                existing_enrollment.status = 'in_progress'
+                existing_enrollment.must_reenroll = False
+                db.session.commit()
+                flash('Re-enrolled successfully. You can continue the course now.', 'success')
+            else:
+                flash('You are already enrolled in this course.', 'warning')
+                return redirect(url_for('browse_courses'))
         else:
             # Create the new enrollment of the course by the student
             new_enrollment = CourseEnrollment(
@@ -134,6 +143,10 @@ def register_routes(app):
             flash('You are not enrolled in this course.', 'danger')
             return redirect(url_for('student_my_courses'))
         
+        if enrollment.must_reenroll:
+            flash('You must re-enroll in this course to continue after failing.', 'danger')
+            return redirect(url_for('student_my_courses'))
+        
         # Find the course which the lessons belong to (can be published or archived)
         course = Course.query.filter(
             Course.id == course_id,
@@ -175,9 +188,13 @@ def register_routes(app):
                 CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id).filter(
                 CourseEnrollment.student_id == current_user.id,
                 CourseLesson.lesson_id == lesson_id).first()
-            
+
             if not enrollment:
                 flash('You are not enrolled in any course that contains this lesson.', 'danger')
+                return redirect(url_for('student_my_courses'))
+            
+            if enrollment.must_reenroll:
+                flash('You must re-enroll in this course to continue after failing.', 'danger')
                 return redirect(url_for('student_my_courses'))
             
             # Check if the quiz has been submitted by the student before
@@ -290,7 +307,8 @@ def register_routes(app):
         
         submission.score = score_percentage
         db.session.commit()
-        
+        update_enrollment_status(course_id=enrollment.course_id, student_id=current_user.id)
+
         flash(f'Quiz submitted successfully! Your score: {score_percentage}%', 'success')
         return redirect(url_for('quiz_results', submission_id=submission.id))
 
@@ -348,9 +366,13 @@ def register_routes(app):
             CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id).filter(
             CourseEnrollment.student_id == current_user.id,
             CourseLesson.lesson_id == lesson_id).first()
-        
+
         if not enrollment:
             flash('You are not enrolled in any course that contains this lesson.', 'danger')
+            return redirect(url_for('student_my_courses'))
+        
+        if enrollment.must_reenroll:
+            flash('You must re-enroll in this course to continue after failing.', 'danger')
             return redirect(url_for('student_my_courses'))
         
         return render_template('student/view_lesson.html', lesson=lesson, course_id=enrollment.course_id, now=datetime.now())
