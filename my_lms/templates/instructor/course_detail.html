@@ -174,6 +174,12 @@
           <div class="card-body">
             <div class="d-grid gap-2">
 
+              <!-- NEW: Add Lessons to Course -->
+              <a href="{{ url_for('course_lessons', course_id=course.id) }}#add"
+                 class="btn btn-outline-success rounded-pill shadow text-dark">
+                <i class="fas fa-plus me-1"></i> Add Lessons to Course
+              </a>
+
               <!-- Manage Lessons -->
               <a href="{{ url_for('course_lessons', course_id=course.id) }}"
                  class="btn btn-outline-primary rounded-pill shadow text-dark">
@@ -222,7 +228,7 @@
                 </button>
 
                 <form method="POST" action="{{ url_for('delete_course', course_id=course.id) }}" class="d-inline"
-                      onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.')">
+                      onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone?')">
                   <button type="submit"
                           class="btn btn-outline-danger w-100 rounded-pill shadow text-dark">
                     <i class="fas fa-trash me-1"></i> Delete Course
