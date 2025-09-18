@@ -8,9 +8,11 @@ from flask import (
     request,
     send_from_directory,
     jsonify,
+    current_app,
 )
 from flask_login import login_required, current_user
 from sqlalchemy import func
+from werkzeug.utils import secure_filename
 import os
 
 from models import (
@@ -30,20 +32,22 @@ def register_routes(app):
     """
 
     # --------------------------
-    # Internal helper
+    # Internal helpers
     # --------------------------
-    def _json_course_progress(course_id: int):
-        """Build JSON payload for front-end progress bar."""
-        course = Course.query.filter_by(id=course_id).first_or_404()
-
-        # Lessons for this course (approved only)
-        lessons = (
+    def _approved_lessons_for_course(course_id: int):
+        """Return approved lessons for a course, ordered deterministically."""
+        return (
             db.session.query(Lesson)
             .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
             .filter(CourseLesson.course_id == course_id, Lesson.status == "approved")
             .order_by(Lesson.order, Lesson.id)
             .all()
         )
+
+    def _json_course_progress(course_id: int):
+        """Build JSON payload for front-end progress/grade widgets."""
+        course = Course.query.filter_by(id=course_id).first_or_404()
+        lessons = _approved_lessons_for_course(course_id)
 
         payload = {
             "id": course.id,
@@ -52,7 +56,7 @@ def register_routes(app):
             "lessons": [{"id": l.id, "title": l.title, "completed": False} for l in lessons],
         }
 
-        # If student, add their progress & grade
+        # Student-specific progress
         if (
             current_user.is_authenticated
             and current_user.role == "student"
@@ -63,17 +67,17 @@ def register_routes(app):
             ).first()
 
             if enrollment:
-                # Completed lessons: those with a submission
                 completed_ids = {
                     s.lesson_id
-                    for s in QuizSubmission.query.filter_by(
-                        course_id=course_id, student_id=current_user.id
-                    ).all()
+                    for s in QuizSubmission.query.with_entities(QuizSubmission.lesson_id)
+                    .filter_by(course_id=course_id, student_id=current_user.id)
+                    .all()
                 }
+
                 for item in payload["lessons"]:
                     item["completed"] = item["id"] in completed_ids
 
-                # Grade from enrollment or fallback to average quiz score
+                # Prefer enrollment.grade; otherwise fallback to avg quiz score
                 payload["grade"] = enrollment.grade
                 if payload["grade"] is None:
                     avg = (
@@ -90,11 +94,12 @@ def register_routes(app):
     # --------------------------
     @app.route("/")
     def home():
-        """Redirect to dashboards depending on role."""
+        """Redirect to dashboards depending on role; otherwise show landing."""
         if current_user.is_authenticated:
-            if current_user.role == "admin":
+            role = getattr(current_user, "role", None)
+            if role == "admin":
                 return redirect(url_for("admin_dashboard"))
-            if current_user.role == "instructor":
+            if role == "instructor":
                 return redirect(url_for("instructor_dashboard"))
             return redirect(url_for("student_dashboard"))
         return render_template("index.html")
@@ -140,21 +145,35 @@ def register_routes(app):
     # --------------------------
     # File download
     # --------------------------
-    @app.route("/download/<filename>")
+    @app.route("/download/<path:filename>")
     @login_required
     def download_file(filename):
-        """Allow file download; students must be enrolled in a course containing the lesson."""
+        """
+        Allow file download.
+        - Verifies file exists in UPLOAD_FOLDER.
+        - If student, ensures they are enrolled in at least one course containing the lesson.
+        """
         try:
             upload_folder = app.config.get("UPLOAD_FOLDER", "uploads")
             directory = os.path.join(app.root_path, upload_folder)
-            full_path = os.path.join(directory, filename)
 
-            if not os.path.exists(full_path):
+            # Normalize filename to avoid path traversal.
+            safe_name = secure_filename(filename)
+            full_path = os.path.join(directory, safe_name)
+
+            if not os.path.isfile(full_path):
                 flash("File not found.", "danger")
                 return redirect(request.referrer or url_for("home"))
 
+            # Students must be enrolled in a course that contains the lesson file.
             if current_user.role == "student":
-                lesson = Lesson.query.filter(Lesson.file_path.contains(filename)).first()
+                # Match by stored path ending with this filename (common pattern)
+                lesson = (
+                    Lesson.query.filter(Lesson.file_path.isnot(None))
+                    .filter(Lesson.file_path.like(f"%/{safe_name}"))
+                    .first()
+                )
+
                 if lesson:
                     course_ids = [
                         cid
@@ -162,17 +181,24 @@ def register_routes(app):
                         .filter(CourseLesson.lesson_id == lesson.id)
                         .all()
                     ]
+
                     enrolled = CourseEnrollment.query.filter(
                         CourseEnrollment.course_id.in_(course_ids),
                         CourseEnrollment.student_id == current_user.id,
                     ).first()
+
                     if not enrolled:
-                        flash("You are not enrolled in any course that contains this lesson.", "danger")
+                        flash(
+                            "You are not enrolled in any course that contains this lesson.",
+                            "danger",
+                        )
                         return redirect(url_for("student_my_courses"))
 
-            return send_from_directory(directory=directory, path=filename, as_attachment=True)
+            # Send the file
+            return send_from_directory(directory=directory, path=safe_name, as_attachment=True)
 
         except Exception as e:
+            current_app.logger.exception("Download error")
             flash(f"Error downloading file: {str(e)}", "danger")
             return redirect(request.referrer or url_for("home"))
 
@@ -187,4 +213,5 @@ def register_routes(app):
     @app.route("/api/courses/<int:course_id>")
     @login_required
     def api_course_root(course_id: int):
+        # Kept for backward compatibility; returns the same payload as /progress
         return jsonify(_json_course_progress(course_id))

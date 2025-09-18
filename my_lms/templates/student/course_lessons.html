@@ -9,18 +9,28 @@
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-4">
       <ol class="breadcrumb mb-0">
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('student_dashboard') }}">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('student_my_courses') }}">My Courses</a>
+        </li>
         <li class="breadcrumb-item active">{{ course.title }}</li>
       </ol>
     </nav>
 
-    <!-- Title / credits -->
-    <div class="d-flex justify-content-between align-items-center mb-4" data-course-id="{{ course.id }}">
+    <!-- Header (hooks for JS) -->
+    <div class="d-flex justify-content-between align-items-center mb-4"
+         data-course-id="{{ course.id }}"
+         data-view="student">
       <h2 class="fw-bold text-dark mb-0">{{ course.title }} - Lessons</h2>
       <div class="d-flex align-items-center gap-2">
-        <span id="grade-badge" class="badge ...">Grade: {{ enrollment.grade or "—" }}</span>
-        <span id="completion-badge" class="badge bg-warning text-dark rounded-pill">Status: In Progress</span>
+        <span id="grade-badge" class="badge rounded-pill bg-secondary">
+          Grade: {{ enrollment.grade is not none and (enrollment.grade ~ '%') or '—' }}
+        </span>
+        <span id="completion-badge" class="badge rounded-pill bg-warning text-dark">
+          Status: In Progress
+        </span>
         <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
       </div>
     </div>
@@ -32,7 +42,7 @@
       {{ course.instructor.first_name }} {{ course.instructor.last_name }}
     </div>
 
-    <!-- Student Progress (dynamic) -->
+    <!-- Progress (pure placeholder; JS fills it from /api) -->
     <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0d6efd;">
       <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
         <h5 class="card-title mb-0 fw-semibold text-dark">Your Progress</h5>
@@ -40,7 +50,8 @@
       </div>
       <div class="card-body">
         <div class="progress mb-3" style="height:10px;">
-          <div id="progress-bar" class="progress-bar" role="progressbar" style="width:0%" aria-valuemin="0" aria-valuemax="100"></div>
+          <div id="progress-bar" class="progress-bar" role="progressbar"
+               style="width:0%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
         </div>
         <ul id="lesson-list" class="list-group"></ul>
         <div id="course-alert" class="alert d-none mt-3" role="alert"></div>
@@ -48,7 +59,7 @@
     </div>
 
     {% if lessons %}
-      <!-- Lessons list -->
+      <!-- Lessons (each row has data hooks; JS decides lock/unlock) -->
       <div class="card shadow-sm border-0 rounded-4">
         <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
           <h5 class="card-title mb-0 fw-semibold text-dark">Course Lessons ({{ lessons|length }})</h5>
@@ -57,12 +68,23 @@
         <div class="card-body p-0">
           <div class="list-group list-group-flush">
             {% for lesson in lessons %}
-              <div class="list-group-item py-3">
+              <div class="list-group-item py-3"
+                   data-lesson
+                   data-lesson-id="{{ lesson.id }}"
+                   data-order="{{ lesson.order or loop.index }}"
+                   data-has-quiz="{{ '1' if lesson.quiz else '0' }}"
+                   {% if lesson.deadline %}data-deadline="{{ lesson.deadline.isoformat() }}"{% endif %}>
+
                 <div class="d-flex justify-content-between align-items-start gap-3">
                   <div class="flex-grow-1">
                     <h6 class="mb-1 fw-semibold text-dark">
                       <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
-                      {{ lesson.title }}
+                      <span class="lesson-title">{{ lesson.title }}</span>
+                      <span class="ms-2 d-none" data-lock-pill>
+                        <span class="badge rounded-pill bg-warning text-dark">
+                          <i class="fas fa-lock me-1"></i> Locked
+                        </span>
+                      </span>
                     </h6>
 
                     <!-- Content type badges -->
@@ -70,7 +92,7 @@
                       {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
                       {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
                       {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
-                      {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                      {% if lesson.quiz %}<span class="badge bg-warning text-dark me-1">Quiz</span>{% endif %}
                     </p>
 
                     <!-- Deadline -->
@@ -87,12 +109,21 @@
                     {% endif %}
 
                     <small class="text-muted d-block mt-1">Created: {{ lesson.created_at|kltime }}</small>
+
+                    <!-- Unlock hint (shown by JS when locked) -->
+                    <div class="mt-2 small text-muted d-none" data-unlock-hint>
+                      <i class="fas fa-info-circle me-1"></i>
+                      Complete the previous lesson and reach at least <strong>50%</strong> to unlock this lesson.
+                    </div>
                   </div>
 
-                  <!-- Actions -->
+                  <!-- Actions (JS toggles disabled/locked states) -->
                   <div class="d-flex align-items-center gap-2 flex-wrap">
                     <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
-                       class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                       class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark"
+                       data-action="open-lesson"
+                       data-lesson-id="{{ lesson.id }}"
+                       aria-disabled="true">
                       View Lesson
                     </a>
 
@@ -100,13 +131,18 @@
                       {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
                       {% if submission %}
                         <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
-                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark">
+                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark"
+                           data-action="view-results"
+                           data-lesson-id="{{ lesson.id }}">
                           Results ({{ submission.score }}%)
                         </a>
                       {% else %}
                         {% if not (lesson.deadline and lesson.deadline < now) %}
                           <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}"
-                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark"
+                             data-action="take-quiz"
+                             data-lesson-id="{{ lesson.id }}"
+                             aria-disabled="true">
                             Take Quiz
                           </a>
                         {% endif %}
@@ -114,7 +150,8 @@
                     {% endif %}
 
                     {% if lesson.deadline %}
-                      <span class="btn btn-outline-{% if lesson.deadline < now %}danger{% else %}warning{% endif %} btn-sm rounded-pill" title="Deadline status">
+                      <span class="btn btn-outline-{% if lesson.deadline < now %}danger{% else %}warning{% endif %} btn-sm rounded-pill"
+                            title="Deadline status">
                         <i class="fas fa-clock"></i>
                       </span>
                     {% endif %}
@@ -126,7 +163,7 @@
         </div>
       </div>
 
-      <!-- Deadline summary -->
+      <!-- Deadline summary (unchanged; cosmetic) -->
       <div class="card shadow-sm border-0 rounded-4 mt-4">
         <div class="card-header bg-white border-0" style="border-top:4px solid #20c997;">
           <h5 class="card-title mb-0 fw-semibold text-dark">Deadline Summary</h5>
