@@ -204,17 +204,3 @@ def register_routes(app):
             current_app.logger.exception("Download error")
             flash(f"Error downloading file: {str(e)}", "danger")
             return redirect(request.referrer or url_for("home"))
-
-    # --------------------------
-    # Progress APIs
-    # --------------------------
-    @app.route("/api/courses/<int:course_id>/progress")
-    @login_required
-    def api_course_progress(course_id: int):
-        return jsonify(_json_course_progress(course_id))
-
-    @app.route("/api/courses/<int:course_id>")
-    @login_required
-    def api_course_root(course_id: int):
-        # Kept for backward compatibility; returns the same payload as /progress
-        return jsonify(_json_course_progress(course_id))

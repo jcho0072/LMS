@@ -55,7 +55,7 @@
 
   const load = async () => {
     try {
-      const res = await fetch(`/api/courses/${courseId}/progress`);
+      const res = await window.api.get(`/api/courses/${courseId}/progress`);
       if (!res.ok) throw new Error("Failed request");
       const course = await res.json();
       render(course);

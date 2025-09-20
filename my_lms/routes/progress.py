@@ -1,118 +1,124 @@
-from sqlalchemy import func
-from models import db, CourseLesson, Lesson, QuizSubmission, CourseEnrollment, LessonCompletion
+from __future__ import annotations
+from sqlalchemy import func, distinct
+from models import (
+    db,
+    Lesson,
+    CourseLesson,
+    QuizSubmission,
+    CourseEnrollment,
+    LessonCompletion,
+)
 
-PASS_THRESHOLD = 50.0
+PASS_THRESHOLD = 50.0  # hurdle
+
+# -------------------------
+# Lesson sets / ordering
+# -------------------------
+def lessons_in_course(course_id: int) -> list[Lesson]:
+    """Approved lessons in deterministic course order."""
+    return (
+        db.session.query(Lesson)
+        .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
+        .filter(CourseLesson.course_id == course_id, Lesson.status == "approved")
+        .order_by(Lesson.order, Lesson.id)
+        .all()
+    )
+
+def quiz_lessons_in_course(course_id: int) -> list[Lesson]:
+    return (
+        db.session.query(Lesson)
+        .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
+        .filter(
+            CourseLesson.course_id == course_id,
+            Lesson.status == "approved",
+            Lesson.quiz.has(),
+        )
+        .order_by(Lesson.order, Lesson.id)
+        .all()
+    )
+
+# -------------------------
+# Completion primitives
+# -------------------------
+def best_quiz_score(course_id: int, student_id: int, lesson_id: int) -> float | None:
+    """Best submission score (%) for a given quiz lesson."""
+    val = (
+        db.session.query(func.max(QuizSubmission.score))
+        .filter_by(course_id=course_id, student_id=student_id, lesson_id=lesson_id)
+        .scalar()
+    )
+    return float(val) if val is not None else None
+
+def is_nonquiz_completed(course_id: int, student_id: int, lesson_id: int) -> bool:
+    """Non-quiz lesson: completed when a LessonCompletion row exists."""
+    return (
+        LessonCompletion.query.filter_by(
+            course_id=course_id, student_id=student_id, lesson_id=lesson_id
+        ).first()
+        is not None
+    )
+
+def lesson_completed(course_id: int, student_id: int, lesson: Lesson) -> bool:
+    """
+    Unified completion check per lesson:
+      - quiz: best score >= PASS_THRESHOLD
+      - non-quiz: LessonCompletion exists
+    """
+    if lesson.quiz:
+        best = best_quiz_score(course_id, student_id, lesson.id)
+        return (best is not None) and (best >= PASS_THRESHOLD)
+    return is_nonquiz_completed(course_id, student_id, lesson.id)
+
+def is_lesson_unlocked(course_id: int, student_id: int, lesson: Lesson) -> bool:
+    """
+    Lesson #1 is unlocked.
+    Lesson N>1 unlocks only if lesson N-1 is completed (≥50 for quiz; completion row for non-quiz).
+    """
+    ordered = lessons_in_course(course_id)
+    try:
+        idx = next(i for i, l in enumerate(ordered) if l.id == lesson.id)
+    except StopIteration:
+        return False  # lesson not in course
+    if idx == 0:
+        return True
+    prev_lesson = ordered[idx - 1]
+    return lesson_completed(course_id, student_id, prev_lesson)
+
+# -------------------------
+# Course progress / status
+# -------------------------
+def course_completed(course_id: int, student_id: int) -> bool:
+    """Course complete when ALL approved lessons are completed."""
+    ordered = lessons_in_course(course_id)
+    if not ordered:
+        return False
+    return all(lesson_completed(course_id, student_id, l) for l in ordered)
+
+def course_progress_percent(course_id: int, student_id: int) -> int:
+    """% completed = (# completed lessons / total lessons) * 100."""
+    ordered = lessons_in_course(course_id)
+    total = len(ordered)
+    if total == 0:
+        return 0
+    completed = sum(1 for l in ordered if lesson_completed(course_id, student_id, l))
+    return int(round((completed / total) * 100))
 
 def update_enrollment_status(course_id: int, student_id: int) -> None:
     """
-    Computes a student's course status:
-      - 'in_progress' until all quiz lessons are submitted
-      - 'pass' if average score >= 50
-      - 'fail' if average score < 50  (and sets must_reenroll=True)
-
-    "Completed" means:
-        - quiz lesson: at least one submission exists, and we'll use the BEST score for averaging
-        - non-quiz lesson: a LessonCompletion record exists
+    Status:
+      - 'pass'        when all lessons are completed
+      - 'in_progress' otherwise
     """
-    # Check which approved lessons are in this course
-    lesson_ids = [
-        lid for (lid,) in db.session.query(CourseLesson.lesson_id)
-        .join(Lesson, Lesson.id == CourseLesson.lesson_id)
-        .filter(CourseLesson.course_id == course_id, Lesson.status == 'approved')
-        .all()
-    ]
-    if not lesson_ids:
-        _set_status(course_id, student_id, 'in_progress', must_reenroll=False)
-        return
-
-    # Only lessons that actually have a quiz require submission
-    quiz_lesson_ids = [
-        lid for (lid,) in db.session.query(Lesson.id)
-        .filter(Lesson.id.in_(lesson_ids), Lesson.quiz.has())  # ✅ FIXED
-        .all()
-    ]
-
-    # If there are no quiz lessons, treat as in progress
-    if not quiz_lesson_ids:
-        _set_status(course_id, student_id, 'in_progress', must_reenroll=False)
-        return
-
-    # Submissions made by this student for this course on the required lessons
-    subs_q = (db.session.query(QuizSubmission.score)
-              .filter(QuizSubmission.course_id == course_id,
-                      QuizSubmission.student_id == student_id,
-                      QuizSubmission.lesson_id.in_(quiz_lesson_ids)))
-
-    submitted_count = subs_q.count()
-
-    # Still in progress if not all quiz lessons are submitted
-    if submitted_count < len(quiz_lesson_ids):
-        _set_status(course_id, student_id, 'in_progress', must_reenroll=False)
-        return
-
-    # All submitted: compute average score
-    avg_score = db.session.query(func.avg(QuizSubmission.score)) \
-        .filter(QuizSubmission.course_id == course_id,
-                QuizSubmission.student_id == student_id,
-                QuizSubmission.lesson_id.in_(quiz_lesson_ids)) \
-        .scalar() or 0.0
-
-    if avg_score >= PASS_THRESHOLD:
-        _set_status(course_id, student_id, 'pass', must_reenroll=False)
-    else:
-        _set_status(course_id, student_id, 'fail', must_reenroll=True)
-
-
-def quiz_lessons_in_course(course_id: int):
-    return (db.session.query(Lesson)
-            .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
-            .filter(CourseLesson.course_id == course_id,
-                    Lesson.status == 'approved',
-                    Lesson.quiz.has())  # only lessons that have a quiz
-            .order_by(Lesson.order, Lesson.id)
-            .all())
-
-
-
-def _set_status(course_id: int, student_id: int, status: str, must_reenroll: bool) -> None:
-    enrollment = (db.session.query(CourseEnrollment)
-                  .filter_by(course_id=course_id, student_id=student_id)
-                  .with_for_update().first())
+    enrollment = (
+        db.session.query(CourseEnrollment)
+        .filter_by(course_id=course_id, student_id=student_id)
+        .with_for_update()
+        .first()
+    )
     if not enrollment:
         return
-    changed = (enrollment.status != status) or (enrollment.must_reenroll != must_reenroll)
-    if changed:
-        enrollment.status = status
-        enrollment.must_reenroll = must_reenroll
+
+    new_status = "pass" if course_completed(course_id, student_id) else "in_progress"
+    if enrollment.status != new_status:
+        enrollment.status = new_status
         db.session.commit()
-
-
-
-def best_quiz_score(course_id: int, student_id: int, lesson_id: int):
-    val = (db.session.query(func.max(QuizSubmission.score))
-           .filter_by(course_id=course_id, student_id=student_id, lesson_id=lesson_id)
-           .scalar())
-    return float(val) if val is not None else None
-
-
-
-def is_nonquiz_completed(course_id: int, student_id: int, lesson_id: int) -> bool:  # keep this method for lesson types that involve hurdle without any quizzes
-    return LessonCompletion.query.filter_by(
-        course_id=course_id, student_id=student_id, lesson_id=lesson_id
-    ).first() is not None
-
-
-
-def lesson_completed_with_hurdle(course_id: int, student_id: int, lesson: Lesson) -> bool:
-    # assume caller passes only lessons with a quiz
-    best = best_quiz_score(course_id, student_id, lesson.id)
-    return best is not None and best >= PASS_THRESHOLD
-
-
-
-def lessons_in_course(course_id: int):
-    return (db.session.query(Lesson)
-            .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
-            .filter(CourseLesson.course_id == course_id, Lesson.status == 'approved')
-            .order_by(Lesson.order, Lesson.id)
-            .all())

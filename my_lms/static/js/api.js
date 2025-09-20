@@ -1,5 +1,5 @@
 // Flip to false when your backend endpoints are live.
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 const mock = {
   getCourse: async (courseId) => ({

@@ -31,7 +31,26 @@
         <div class="col-md-6 col-lg-4 mb-4">
           <div class="card h-100 shadow-sm border-0 rounded-4">
             <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-              <h5 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h5>
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <h5 class="card-title mb-0 fw-semibold text-dark d-flex align-items-center gap-2">
+                  {{ course.title }}
+
+                  {# ---- Status badge ---- #}
+                  {% set s = (enrollment.status or 'in_progress') %}
+                  {% if s == 'pass' %}
+                    <span class="badge rounded-pill bg-success">Completed</span>
+                  {% elif s == 'fail' %}
+                    <span class="badge rounded-pill bg-danger">Failed — Re-enroll</span>
+                  {% else %}
+                    <span class="badge rounded-pill bg-warning text-dark">In Progress</span>
+                  {% endif %}
+                </h5>
+
+                {# Optional grade badge if present #}
+                {% if enrollment.grade is not none %}
+                  <span class="badge rounded-pill bg-secondary">Grade: {{ enrollment.grade|round(0) }}%</span>
+                {% endif %}
+              </div>
             </div>
 
             <div class="card-body">
