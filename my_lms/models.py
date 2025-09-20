@@ -34,7 +34,7 @@ class User(UserMixin, db.Model):
 
     def __repr__(self):
         return f"<User {self.username} - {self.full_name}>"
-
+    
 
 class Course(db.Model):
     """
@@ -219,8 +219,8 @@ class QuizAnswer(db.Model):
 
 
 
-# models.py
-class LessonCompletion(db.Model):
+
+class LessonCompletion(db.Model):  # keep for lessons that dont support quizzes for completion 
     __tablename__ = "lesson_completions"
     id = db.Column(db.Integer, primary_key=True)
     student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
@@ -230,4 +230,31 @@ class LessonCompletion(db.Model):
 
     __table_args__ = (
         db.UniqueConstraint('student_id', 'course_id', 'lesson_id', name='uq_completion_triplet'),
+    )
+
+
+class Classroom(db.Model):
+    __tablename__ = "classrooms"
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(16), unique=True, nullable=False)  # shareable unique identifier
+    name = db.Column(db.String(120), nullable=False)
+    start_date = db.Column(db.Date, nullable=False)
+    duration_weeks = db.Column(db.Integer, nullable=False)
+    instructor_id = db.Column(db.Integer, index=True)  # FK to users.id if you have it
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("duration_weeks > 0", name="ck_classrooms_duration_positive"),
+    )
+
+
+class ClassroomEnrollment(db.Model):
+    __tablename__ = "classroom_enrollments"
+    id = db.Column(db.Integer, primary_key=True)
+    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = db.Column(db.Integer, nullable=False, index=True)  # mirror CourseEnrollment.student_id (points to users.id)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint("classroom_id", "student_id", name="uq_classroom_student"),
     )
