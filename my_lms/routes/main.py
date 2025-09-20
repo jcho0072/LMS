@@ -1,5 +1,4 @@
 # routes/main.py
-
 from flask import (
     render_template,
     redirect,
@@ -24,7 +23,6 @@ from models import (
     CourseLesson,
     QuizSubmission,
 )
-
 
 def register_routes(app):
     """
@@ -69,7 +67,7 @@ def register_routes(app):
             if enrollment:
                 completed_ids = {
                     s.lesson_id
-                    for s in QuizSubmission.query.with_entities(QuizSubmission.lesson_id)
+                    for s in db.session.query(QuizSubmission.lesson_id)
                     .filter_by(course_id=course_id, student_id=current_user.id)
                     .all()
                 }
@@ -142,7 +140,6 @@ def register_routes(app):
             "pending_lesson_count": Lesson.query.filter_by(status="pending").count(),
             "total_lesson_count": Lesson.query.count(),
         }
-
         return render_template("dashboard/admin.html", **stats)
 
     # --------------------------
@@ -160,7 +157,6 @@ def register_routes(app):
             upload_folder = app.config.get("UPLOAD_FOLDER", "uploads")
             directory = os.path.join(app.root_path, upload_folder)
 
-            # Normalize filename to avoid path traversal.
             safe_name = secure_filename(filename)
             full_path = os.path.join(directory, safe_name)
 
@@ -168,36 +164,26 @@ def register_routes(app):
                 flash("File not found.", "danger")
                 return redirect(request.referrer or url_for("home"))
 
-            # Students must be enrolled in a course that contains the lesson file.
             if current_user.role == "student":
-                # Match by stored path ending with this filename (common pattern)
                 lesson = (
                     Lesson.query.filter(Lesson.file_path.isnot(None))
                     .filter(Lesson.file_path.like(f"%/{safe_name}"))
                     .first()
                 )
-
                 if lesson:
                     course_ids = [
-                        cid
-                        for (cid,) in db.session.query(CourseLesson.course_id)
+                        cid for (cid,) in db.session.query(CourseLesson.course_id)
                         .filter(CourseLesson.lesson_id == lesson.id)
                         .all()
                     ]
-
                     enrolled = CourseEnrollment.query.filter(
                         CourseEnrollment.course_id.in_(course_ids),
                         CourseEnrollment.student_id == current_user.id,
                     ).first()
-
                     if not enrolled:
-                        flash(
-                            "You are not enrolled in any course that contains this lesson.",
-                            "danger",
-                        )
+                        flash("You are not enrolled in any course that contains this lesson.", "danger")
                         return redirect(url_for("student_my_courses"))
 
-            # Send the file
             return send_from_directory(directory=directory, path=safe_name, as_attachment=True)
 
         except Exception as e:
