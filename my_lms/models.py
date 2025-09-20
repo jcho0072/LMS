@@ -70,7 +70,7 @@ class CourseEnrollment(db.Model):
     course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
     student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     enrolled_at = db.Column(db.DateTime, default=db.func.current_timestamp())
-    grade = db.Column(db.Integer)
+    grade = db.Column(db.Integer, nullable = True)
 
     status = db.Column(db.String(20), nullable=False, default='in_progress')  # in_progress | pass | fail
     must_reenroll = db.Column(db.Boolean, nullable=False, default=False)
@@ -216,3 +216,18 @@ class QuizAnswer(db.Model):
 
     def __repr__(self):
         return f"<QuizAnswer {self.answer_value} - {'Correct' if self.is_correct else 'Incorrect'}>"
+
+
+
+# models.py
+class LessonCompletion(db.Model):
+    __tablename__ = "lesson_completions"
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    course_id  = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False, index=True)
+    lesson_id  = db.Column(db.Integer, db.ForeignKey('lessons.id'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('student_id', 'course_id', 'lesson_id', name='uq_completion_triplet'),
+    )

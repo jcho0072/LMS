@@ -5,6 +5,7 @@ import pytz
 from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
+from flask import jsonify 
 
 def parse_deadline_with_timezone(deadline_str):
     """
@@ -31,6 +32,13 @@ def _parse_credits(raw: str | None, min_value: int = 1, max_value: int = 6) -> i
     except (TypeError, ValueError):
         return None
     return v if min_value <= v <= max_value else None
+
+def _parse_grade(raw):
+    try:
+        g = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return g if 0 <= g <= 100 else None
 
 def recompute_course_credits(course_id: int) -> None:
     total = db.session.query(func.coalesce(func.sum(Lesson.credits), 0)) \
@@ -1048,6 +1056,42 @@ def register_routes(app):
         
         flash(f'Course "{course.title}" archived successfully!', 'success')
         return redirect(url_for('my_courses'))
+    
+    
+    @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
+    @login_required
+    def set_course_grade(course_id, student_id):
+        # gate
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        course = Course.query.filter_by(id=course_id, instructor_id=current_user.id).first_or_404()
+
+        enr = CourseEnrollment.query.filter_by(course_id=course.id, student_id=student_id).first_or_404()
+
+        grade = _parse_grade(request.form.get('grade'))
+        if grade is None:
+            # Support JSON clients too
+            j = request.get_json(silent=True) or {}
+            grade = _parse_grade(j.get('grade'))
+
+        if grade is None:
+            # HTML fallback
+            if request.content_type and 'json' in request.content_type:
+                return jsonify({'ok': False, 'error': 'Grade must be an integer 0–100.'}), 400
+            flash('Grade must be an integer between 0 and 100.', 'danger')
+            return redirect(url_for('manage_students', course_id=course.id))
+
+        enr.grade = grade
+        db.session.commit()
+
+        # JSON for AJAX; redirect for normal form
+        if request.content_type and 'json' in request.content_type:
+            return jsonify({'ok': True, 'grade': grade})
+        flash('Grade updated.', 'success')
+        return redirect(url_for('manage_students', course_id=course.id))
+    
 
     def check_lesson_status_for_publish(course_id):
         """
@@ -1061,3 +1105,5 @@ def register_routes(app):
             if lesson.status in ['pending', 'rejected']:
                 return False, lesson
         return True, None
+    
+    

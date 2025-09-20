@@ -77,6 +77,9 @@ def register_routes(app):
                 for item in payload["lessons"]:
                     item["completed"] = item["id"] in completed_ids
 
+                all_done = all(item["completed"] for item in payload["lessons"]) if payload["lessons"] else False
+                payload["completed"] = all_done
+
                 # Prefer enrollment.grade; otherwise fallback to avg quiz score
                 payload["grade"] = enrollment.grade
                 if payload["grade"] is None:

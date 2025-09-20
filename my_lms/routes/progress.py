@@ -1,5 +1,5 @@
 from sqlalchemy import func
-from models import db, CourseLesson, Lesson, QuizSubmission, CourseEnrollment
+from models import db, CourseLesson, Lesson, QuizSubmission, CourseEnrollment, LessonCompletion
 
 PASS_THRESHOLD = 50.0
 
@@ -9,6 +9,10 @@ def update_enrollment_status(course_id: int, student_id: int) -> None:
       - 'in_progress' until all quiz lessons are submitted
       - 'pass' if average score >= 50
       - 'fail' if average score < 50  (and sets must_reenroll=True)
+
+    "Completed" means:
+        - quiz lesson: at least one submission exists, and we'll use the BEST score for averaging
+        - non-quiz lesson: a LessonCompletion record exists
     """
     # Check which approved lessons are in this course
     lesson_ids = [
@@ -59,6 +63,17 @@ def update_enrollment_status(course_id: int, student_id: int) -> None:
         _set_status(course_id, student_id, 'fail', must_reenroll=True)
 
 
+def quiz_lessons_in_course(course_id: int):
+    return (db.session.query(Lesson)
+            .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
+            .filter(CourseLesson.course_id == course_id,
+                    Lesson.status == 'approved',
+                    Lesson.quiz.has())  # only lessons that have a quiz
+            .order_by(Lesson.order, Lesson.id)
+            .all())
+
+
+
 def _set_status(course_id: int, student_id: int, status: str, must_reenroll: bool) -> None:
     enrollment = (db.session.query(CourseEnrollment)
                   .filter_by(course_id=course_id, student_id=student_id)
@@ -70,3 +85,34 @@ def _set_status(course_id: int, student_id: int, status: str, must_reenroll: boo
         enrollment.status = status
         enrollment.must_reenroll = must_reenroll
         db.session.commit()
+
+
+
+def best_quiz_score(course_id: int, student_id: int, lesson_id: int):
+    val = (db.session.query(func.max(QuizSubmission.score))
+           .filter_by(course_id=course_id, student_id=student_id, lesson_id=lesson_id)
+           .scalar())
+    return float(val) if val is not None else None
+
+
+
+def is_nonquiz_completed(course_id: int, student_id: int, lesson_id: int) -> bool:  # keep this method for lesson types that involve hurdle without any quizzes
+    return LessonCompletion.query.filter_by(
+        course_id=course_id, student_id=student_id, lesson_id=lesson_id
+    ).first() is not None
+
+
+
+def lesson_completed_with_hurdle(course_id: int, student_id: int, lesson: Lesson) -> bool:
+    # assume caller passes only lessons with a quiz
+    best = best_quiz_score(course_id, student_id, lesson.id)
+    return best is not None and best >= PASS_THRESHOLD
+
+
+
+def lessons_in_course(course_id: int):
+    return (db.session.query(Lesson)
+            .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
+            .filter(CourseLesson.course_id == course_id, Lesson.status == 'approved')
+            .order_by(Lesson.order, Lesson.id)
+            .all())
