@@ -2,6 +2,7 @@
 from datetime import date
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort
 from flask_login import login_required, current_user
+from models import User
 from models import db, Classroom, ClassroomEnrollment
 import secrets, string
 
@@ -73,8 +74,12 @@ def register_routes(app):
             return redirect(url_for("home"))
 
         c = Classroom.query.filter_by(code=code, instructor_id=current_user.id).first_or_404()
+
+        # updated with instructor
+        instr = User.query.get(c.instructor_id)
+        
         enrollments = ClassroomEnrollment.query.filter_by(classroom_id=c.id).all()
-        return render_template("instructor/classroom_detail.html", classroom=c, enrollments=enrollments)
+        return render_template("instructor/classroom_detail.html", classroom=c, enrollments=enrollments, instructor=instr)
 
     # -----------------------
     # Instructor: enroll students (bulk by user IDs)
