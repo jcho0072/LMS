@@ -4,6 +4,7 @@
 
 {% block content %}
 <div class="row justify-content-center">
+<<<<<<< Updated upstream
   <div class="col-md-10 col-lg-8">
 
     <!-- Breadcrumb -->
@@ -49,6 +50,110 @@
             {{ score_percentage }}%
           </div>
           <small class="text-muted">Overall Performance</small>
+=======
+    <div class="col-md-8">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=lesson.course.id) }}">{{ lesson.course.title }}</a></li>
+                <li class="breadcrumb-item active">Quiz Results</li>
+            </ol>
+        </nav>
+        <!-- Quiz results summary card -->
+        <div class="card mb-4">
+            <!-- Header color based on score percentage -->
+            <div class="card-header bg-{% if score_percentage >= 50 %}success{% else %}danger{% endif %} text-white">
+                <h4 class="card-title mb-0">Quiz Results: {{ lesson.quiz.title }}</h4>
+            </div>
+            <div class="card-body">
+                <!-- Statistics row -->
+                <div class="row text-center">
+                    <div class="col-md-4">
+                        <h2>{{ correct_answers }}/{{ total_questions }}</h2>
+                        <small class="text-muted">Correct Answers</small>
+                    </div>
+                    <div class="col-md-4">
+                        <h2>{{ score_percentage }}%</h2>
+                        <small class="text-muted">Score</small>
+                    </div>
+                    <div class="col-md-4">
+                        <h2>
+                            <!-- Different evaluation based on score -->
+                            {% if score_percentage >= 50 %}
+                            Pass
+                            {% else %}
+                            Fail
+                            {% endif %}
+                        </h2>
+                        <small class="text-muted">Result</small>
+                    </div>
+                </div>
+                <!-- Overall score display -->
+                <div class="text-center mt-4">
+                    <div class="display-4 text-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %}">
+                        {{ score_percentage }}%
+                    </div>
+                    <p class="text-muted">Overall Score</p>
+                </div>
+            </div>
+        </div>
+        <!-- Traverse all questions to show detailed results -->
+        {% for question in lesson.quiz.questions %}
+        <div class="card mb-3">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Question {{ loop.index }}</h6>
+            </div>
+            <div class="card-body">
+                <p class="fw-bold">{{ question.question_text }}</p>
+                <!-- Get user answer and correctness -->
+                {% set user_answer = user_answers.get(question.id|string) %}
+                {% set is_correct = user_answer and user_answer.is_correct %}
+                <!-- User answer display -->
+                <div class="alert alert-{% if is_correct %}success{% else %}danger{% endif %}">
+                    <strong>Your answer:</strong> 
+                    {% if user_answer %}
+                        {{ user_answer.option_text if user_answer.option_text else user_answer.answer_value }}
+                        <!-- Correct/incorrect badge -->
+                        {% if is_correct %}
+                        <span class="badge bg-success ms-2">Correct</span>
+                        {% else %}
+                        <span class="badge bg-danger ms-2">Incorrect</span>
+                        {% endif %}
+                    {% else %}
+                        <span class="text-muted">Not answered</span>
+                        <span class="badge bg-danger ms-2">Incorrect</span>
+                    {% endif %}
+                </div>
+                <!-- If answer is wrong, show correct answer -->
+                {% if not is_correct %}
+                <div class="alert alert-info">
+                    <strong>Correct answer:</strong>
+                    {% if question.question_type == 'multiple_choice' %}
+                        {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
+                    {% elif question.question_type == 'true_false' %}
+                        {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+        <!-- Bottom action buttons -->
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="d-grid gap-2 d-md-flex justify-content-center">
+                    <!-- Back to lessons button -->
+                    <a href="{{ url_for('view_course_lessons', course_id=lesson.course.id) }}" class="btn btn-outline-dark rounded-pill">
+                        <i class="fas fa-arrow-left"></i> Back to Lessons
+                    </a>
+                    <!-- My courses button -->
+                    <a href="{{ url_for('student_my_courses') }}" class="btn btn-outline-primary rounded-pill">
+                        <i class="fas fa-list"></i> My Courses
+                    </a>
+                </div>
+            </div>
+>>>>>>> Stashed changes
         </div>
       </div>
     </div>

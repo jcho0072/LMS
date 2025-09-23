@@ -137,10 +137,10 @@
 
                     <!-- Content type badges -->
                     <p class="mb-1 text-muted">
-                      {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
-                      {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
-                      {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
-                      {% if lesson.quiz %}<span class="badge bg-warning text-dark me-1">Quiz</span>{% endif %}
+                      {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
+                      {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
+                      {% if lesson.file_path %}<span class="badge bg-success me-1">File</span>{% endif %}
+                      {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
                     </p>
 
                     <!-- Deadline -->
@@ -177,12 +177,10 @@
                     </a>
 
                     {% if lesson.quiz %}
-                      {% set submission = lesson.submissions|selectattr('student_id','equalto', current_user.id)|first %}
+                      {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
                       {% if submission %}
                         <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
-                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark"
-                           data-action="view-results"
-                           data-lesson-id="{{ lesson.id }}">
+                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark">
                           Results ({{ submission.score }}%)
                         </a>
                       {% else %}
