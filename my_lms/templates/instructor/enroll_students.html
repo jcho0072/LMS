@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Enroll Student - Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('instructor_list_classrooms') }}">My Classrooms</a></li>
+        <li class="breadcrumb-item active">Enroll Students</li>
+      </ol>
+    </nav>
+    <div class="card shadow-sm rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Enroll Students in {{ classroom.name }}</h5>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('instructor_enroll_students', code=classroom.code) }}">
+          <div class="mb-3">
+            <label for="student_ids" class="form-label">Student IDs</label>
+            <input type="text" class="form-control rounded-pill" id="student_ids" name="student_ids" placeholder="e.g., 12,14,27" required>
+            <div class="form-text">Enter one or more student IDs separated by commas.</div>
+          </div>
+
+          <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">Enroll Students</button>
+          <a href="{{ url_for('instructor_view_classroom', code=classroom.code) }}" class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">Cancel</a>
+        </form>
+      </div>
+    </div>
+    {% if enrollments %}
+    <div class="mt-4">
+      <h6>Currently Enrolled Students</h6>
+      <ul class="list-group">
+        {% for e in enrollments %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            Student ID: {{ e.student_id }}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

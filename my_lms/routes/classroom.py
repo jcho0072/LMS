@@ -84,7 +84,7 @@ def register_routes(app):
     # -----------------------
     # Instructor: enroll students (bulk by user IDs)
     # -----------------------
-    @app.route("/instructor/classrooms/<string:code>/enroll", methods=["POST"])
+    @app.route("/instructor/classrooms/<string:code>/enroll", methods=["GET", "POST"])
     @login_required
     def instructor_enroll_students(code):
         if current_user.role != "instructor":
@@ -92,28 +92,34 @@ def register_routes(app):
             return redirect(url_for("home"))
 
         c = Classroom.query.filter_by(code=code, instructor_id=current_user.id).first_or_404()
-        ids_raw = (request.form.get("student_ids") or "").strip()
-        # Expect comma-separated IDs like "12,14,27"
-        try:
-            ids = [int(x) for x in ids_raw.split(",") if x.strip()]
-        except ValueError:
-            flash("student_ids must be comma-separated integers.", "danger")
-            return redirect(url_for("instructor_view_classroom", code=code))
 
-        # insert if not exists
-        existing = {
-            e.student_id for e in ClassroomEnrollment.query.filter(
+        if request.method == "POST":
+            ids_raw = (request.form.get("student_ids") or "").strip()
+            try:
+                ids = [int(x) for x in ids_raw.split(",") if x.strip()]
+            except ValueError:
+                flash("student_ids must be comma-separated integers.", "danger")
+                return redirect(url_for("instructor_enroll_students", code=code))
+
+            # insert if not exists
+            existing = {e.student_id for e in ClassroomEnrollment.query.filter(
                 ClassroomEnrollment.classroom_id == c.id,
                 ClassroomEnrollment.student_id.in_(ids)
-            )
-        }
-        to_create = [sid for sid in ids if sid not in existing]
-        for sid in to_create:
-            db.session.add(ClassroomEnrollment(classroom_id=c.id, student_id=sid))
-        db.session.commit()
+            )}
+            to_create = [sid for sid in ids if sid not in existing]
+            for sid in to_create:
+                db.session.add(ClassroomEnrollment(classroom_id=c.id, student_id=sid))
+            db.session.commit()
+            flash(f"Enrolled {len(to_create)} new students.", "success")
+            return redirect(url_for("instructor_enroll_students", code=code))  # redirect to GET
 
-        flash(f"Enrolled {len(to_create)} new students.", "success")
-        return redirect(url_for("instructor_view_classroom", code=code))
+        # GET request: fetch current enrollments
+        enrollments = ClassroomEnrollment.query.filter_by(classroom_id=c.id).all()
+        return render_template(
+            "instructor/enroll_students.html",
+            classroom=c,
+            enrollments=enrollments
+        )
 
     # OPTIONAL JSON API versions , unlikely to be used for now 
     @app.route("/api/classrooms", methods=["POST"])

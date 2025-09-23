@@ -128,7 +128,7 @@
                 {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
 
                 {% if submission %}
-                  <div class="alert alert-{% if submission.score >= 50 %}success{% else %}danger{% endif %} rounded-4">
+                  <div class="alert alert-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} rounded-4">
                     <strong>Your Score: {{ submission.score }}%</strong>
                     <p class="mb-0">Submitted on: {{ submission.submitted_at|kltime }}</p>
                   </div>

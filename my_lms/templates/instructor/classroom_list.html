@@ -30,13 +30,16 @@
           <div class="card h-100 shadow-sm border-0 rounded-4">
             <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
               <h5 class="card-title mb-0 fw-semibold text-dark">{{ classroom.name }}</h5>
+              <div class="d-none d-md-flex align-items-center gap-2">
+                <span class="badge bg-light text-dark rounded-pill">Classroom Code: {{ classroom.code }}</span>
+              </div>
             </div>
 
             <div class="card-body">
               <div class="d-flex justify-content-between align-items-center flex-wrap mb-3">
                 <span class="badge bg-info text-dark">
-                  {% if classroom.enrollments %}
-                    {{ classroom.enrollments|length }} students enrolled
+                  {% if enrollments %}
+                    {{ enrollments|length }} students enrolled
                   {% else %}
                     0 students enrolled
                   {% endif %}

@@ -34,6 +34,12 @@
                             <strong>Classroom Code:</strong> 
                             {{ classroom.code }}
                         </div>
+                        <!-- Instructor information -->
+                        <div class="mb-3">
+                            <strong>Instructor:</strong> 
+                            {% if classroom.instructor %}{{ classroom.instructor.title }} {% endif %}
+                            {{ classroom.instructor.first_name }} {{ classroom.instructor.last_name }}
+                        </div>
                         <!-- Creation time -->
                         <div class="mb-3">
                             <strong>Created:</strong> {{ classroom.created_at.strftime('%B %d, %Y') }}
