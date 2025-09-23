@@ -3,7 +3,7 @@ from datetime import date
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort
 from flask_login import login_required, current_user
 from models import User
-from models import db, Classroom, ClassroomEnrollment
+from models import db, User, Classroom, ClassroomEnrollment
 import secrets, string
 
 ALPHABET = string.ascii_uppercase + string.digits
@@ -17,11 +17,11 @@ def register_routes(app):
     # -----------------------
     # Instructor: create classroom
     # -----------------------
-    @app.route("/instructor/classrooms/create", methods=["GET", "POST"])
+    @app.route("/instructor/classrooms/create", methods=["GET", "POST"], endpoint="classroom_create")
     @login_required
     def instructor_create_classroom():
-        if current_user.role != "instructor" or current_user.status != "approved":
-            flash("Access denied. Approved instructors only.", "danger")
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
             return redirect(url_for("home"))
 
         if request.method == "POST":
@@ -55,8 +55,8 @@ def register_routes(app):
     @app.route("/instructor/classrooms")
     @login_required
     def instructor_list_classrooms():
-        if current_user.role != "instructor" or current_user.status != "approved":
-            flash("Access denied. Approved instructors only.", "danger")
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
             return redirect(url_for("home"))
 
         classes = Classroom.query.filter_by(instructor_id=current_user.id)\
@@ -69,8 +69,8 @@ def register_routes(app):
     @app.route("/instructor/classrooms/<string:code>")
     @login_required
     def instructor_view_classroom(code):
-        if current_user.role != "instructor" or current_user.status != "approved":
-            flash("Access denied. Approved instructors only.", "danger")
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
             return redirect(url_for("home"))
 
         c = Classroom.query.filter_by(code=code, instructor_id=current_user.id).first_or_404()
@@ -87,8 +87,8 @@ def register_routes(app):
     @app.route("/instructor/classrooms/<string:code>/enroll", methods=["POST"])
     @login_required
     def instructor_enroll_students(code):
-        if current_user.role != "instructor" or current_user.status != "approved":
-            flash("Access denied. Approved instructors only.", "danger")
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
             return redirect(url_for("home"))
 
         c = Classroom.query.filter_by(code=code, instructor_id=current_user.id).first_or_404()
@@ -119,7 +119,7 @@ def register_routes(app):
     @app.route("/api/classrooms", methods=["POST"])
     @login_required
     def api_create_classroom():
-        if current_user.role != "instructor" or current_user.status != "approved":
+        if current_user.role != "instructor":
             abort(403)
         data = request.get_json(force=True) or {}
         name = (data.get("name") or "").strip()
