@@ -11,32 +11,27 @@
             </div>
             <div class="card-body">
                 <!-- Create Classroom Form -->
-                <form method="POST" action="{{ url_for('instructor_create_classroom') }}">
+                <form method="POST" action="{{ url_for('classroom_create') }}">
                     <div class="mb-3">
                         <!-- Classroom Title Input Field -->
                         <label for="name" class="form-label">Classroom Name *</label>
-                        <input type="text" class="form-control" id="name" name="name" required>
-                    </div>
-                    <!-- Classroom Code (read-only) -->
-                    <div class="mb-3">
-                        <label for="code" class="form-label">Classroom Code *</label>
-                        <input type="text" class="form-control" id="code" name="code" value="{{ classroom.code }}" disabled>
+                        <input type="text" class="form-control rounded-pill" id="name" name="name" required>
                     </div>
                     <!-- Classroom Start Date Input Field -->
                     <div class="mb-4">
                         <label for="start_date" class="form-label">Classroom Start Date *</label>
-                        <input type="datetime-local" class="form-control rounded-pill" id="start_date" name="start_date" required>
+                        <input type="date" class="form-control rounded-pill" id="start_date" name="start_date" required>
                     </div>
                     <!-- Classroom Duration Input Field -->
                     <div class="mb-4">
                         <label for="duration_weeks" class="form-label">Classroom Duration *</label>
-                        <input type="number" class="form-control" id="duration_weeks" name="duration_weeks" min="1" required>
+                        <input type="number" class="form-control rounded-pill" id="duration_weeks" name="duration_weeks" min="1" required>
                     </div>
                     <div class="d-grid gap-2 d-md-flex">
                         <!-- Create Classroom Button -->
-                        <button type="submit" class="btn btn-primary">Create Classroom</button>
+                        <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">Create Classroom</button>
                         <!-- Cancel Button -->
-                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-secondary">Cancel</a>
+                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">Cancel</a>
                     </div>
                 </form>
             </div>

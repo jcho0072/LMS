@@ -59,6 +59,24 @@
           </div>
         </div>
       </div>
+
+      <!-- My Classrooms -->
+      <div class="col-md-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #28a745;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">My Classrooms</h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              Create and manage classrooms, enroll students, and view classroom details and rosters.
+            </p>
+            <a href="{{ url_for('instructor_list_classrooms') }}"
+               class="btn btn-outline-info rounded-pill shadow text-dark">
+              View My Classrooms
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Quick Actions -->
@@ -76,6 +94,10 @@
              class="btn btn-outline-success rounded-pill shadow text-dark">
             Create Lesson
           </a>
+          <a href="{{ url_for('classroom_create') }}"
+             class="btn btn-outline-info rounded-pill shadow text-dark">
+            Create Classroom
+          </a>
           <a href="{{ url_for('my_courses') }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             My Courses
@@ -83,6 +105,10 @@
           <a href="{{ url_for('my_lessons') }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             My Lessons
+          </a>
+          <a href="{{ url_for('instructor_list_classrooms') }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            My Classrooms
           </a>
         </div>
       </div>
