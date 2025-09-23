@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Create Classroom - Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4 class="card-title mb-0">Create New Classroom</h4>
+            </div>
+            <div class="card-body">
+                <!-- Create Classroom Form -->
+                <form method="POST" action="{{ url_for('instructor_create_classroom') }}">
+                    <div class="mb-3">
+                        <!-- Classroom Title Input Field -->
+                        <label for="name" class="form-label">Classroom Name *</label>
+                        <input type="text" class="form-control" id="name" name="name" required>
+                    </div>
+                    <!-- Classroom Code (read-only) -->
+                    <div class="mb-3">
+                        <label for="code" class="form-label">Classroom Code *</label>
+                        <input type="text" class="form-control" id="code" name="code" value="{{ classroom.code }}" disabled>
+                    </div>
+                    <!-- Classroom Start Date Input Field -->
+                    <div class="mb-4">
+                        <label for="start_date" class="form-label">Classroom Start Date *</label>
+                        <input type="datetime-local" class="form-control rounded-pill" id="start_date" name="start_date" required>
+                    </div>
+                    <!-- Classroom Duration Input Field -->
+                    <div class="mb-4">
+                        <label for="duration_weeks" class="form-label">Classroom Duration *</label>
+                        <input type="number" class="form-control" id="duration_weeks" name="duration_weeks" min="1" required>
+                    </div>
+                    <div class="d-grid gap-2 d-md-flex">
+                        <!-- Create Classroom Button -->
+                        <button type="submit" class="btn btn-primary">Create Classroom</button>
+                        <!-- Cancel Button -->
+                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
