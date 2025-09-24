@@ -14,7 +14,9 @@
         <li class="breadcrumb-item active">Enroll Students</li>
       </ol>
     </nav>
-    <div class="card shadow-sm rounded-4">
+
+    <!-- Enroll Students -->
+    <div class="card shadow-sm rounded-4 mb-4">
       <div class="card-header bg-white border-0">
         <h5 class="mb-0">Enroll Students in {{ classroom.name }}</h5>
       </div>
@@ -22,7 +24,7 @@
         <form method="POST" action="{{ url_for('instructor_enroll_students', code=classroom.code) }}">
           <div class="mb-3">
             <label for="student_ids" class="form-label">Student IDs</label>
-            <input type="text" class="form-control rounded-pill" id="student_ids" name="student_ids" placeholder="e.g., 12,14,27" required>
+            <input type="text" class="form-control rounded-pill" id="student_ids" name="student_ids" placeholder="e.g. 12,14,27" required>
             <div class="form-text">Enter one or more student IDs separated by commas.</div>
           </div>
 
@@ -31,18 +33,26 @@
         </form>
       </div>
     </div>
+
+    <!-- Currently Enrolled Students -->
     {% if enrollments %}
-    <div class="mt-4">
-      <h6>Currently Enrolled Students</h6>
-      <ul class="list-group">
-        {% for e in enrollments %}
-          <li class="list-group-item d-flex justify-content-between align-items-center">
-            Student ID: {{ e.student_id }}
-          </li>
-        {% endfor %}
-      </ul>
+    <div class="card shadow-sm rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Currently Enrolled Students</h5>
+      </div>
+      <div class="card-body">
+        <ul class="list-group">
+          {% for e in enrollments %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+              Student ID: {{ e.student_id }}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
     </div>
     {% endif %}
+
   </div>
 </div>
 {% endblock %}
+
