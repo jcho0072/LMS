@@ -1,58 +1,122 @@
 {% extends "base.html" %}
-
-{% block title %}Enroll Student - Instructor Dashboard{% endblock %}
+{% block title %}Enroll Students - Instructor Dashboard{% endblock %}
 
 {% block content %}
-<div class="row">
-  <div class="col-12">
-
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-4">
-      <ol class="breadcrumb mb-0">
-        <li class="breadcrumb-item"><a href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="{{ url_for('instructor_list_classrooms') }}">My Classrooms</a></li>
-        <li class="breadcrumb-item active">Enroll Students</li>
-      </ol>
-    </nav>
-
-    <!-- Enroll Students -->
-    <div class="card shadow-sm rounded-4 mb-4">
-      <div class="card-header bg-white border-0">
-        <h5 class="mb-0">Enroll Students in {{ classroom.name }}</h5>
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header">
+        <h4 class="card-title mb-0">Enroll Students in {{ classroom.name }}</h4>
       </div>
+
       <div class="card-body">
-        <form method="POST" action="{{ url_for('instructor_enroll_students', code=classroom.code) }}">
-          <div class="mb-3">
-            <label for="student_ids" class="form-label">Student IDs</label>
-            <input type="text" class="form-control rounded-pill" id="student_ids" name="student_ids" placeholder="e.g. 12,14,27" required>
-            <div class="form-text">Enter one or more student IDs separated by commas.</div>
+        <!-- Status / validation banner (same pattern) -->
+        <div id="formAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+
+        <!-- Enroll Form (same structure as create classroom) -->
+        <form id="enrollForm" method="POST" action="{{ url_for('instructor_enroll_students', code=classroom.code) }}" novalidate>
+
+          <!-- Enroll Students  -->
+          <div class="mb-4">
+            <label for="student_ids" class="form-label">Enroll Students *</label>
+            <select id="student_ids" name="student_ids" multiple required></select>
+            <div class="form-text">Select one or more students. Use the search box to filter.</div>
+            <div id="studentsFetchError" class="text-danger small mt-1 d-none">
+              Failed to load students. Please reload or contact admin.
+            </div>
+            <div class="invalid-feedback">Please select at least one student.</div>
           </div>
 
-          <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">Enroll Students</button>
-          <a href="{{ url_for('instructor_view_classroom', code=classroom.code) }}" class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">Cancel</a>
+          <!-- Actions -->
+          <div class="d-grid gap-2 d-md-flex">
+            <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">
+              Save Enrollments
+            </button>
+            <a href="{{ url_for('instructor_view_classroom', code=classroom.code) }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+              Cancel
+            </a>
+          </div>
+
+          <!-- CSRF -->
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
         </form>
       </div>
     </div>
-
-    <!-- Currently Enrolled Students -->
-    {% if enrollments %}
-    <div class="card shadow-sm rounded-4">
-      <div class="card-header bg-white border-0">
-        <h5 class="mb-0">Currently Enrolled Students</h5>
-      </div>
-      <div class="card-body">
-        <ul class="list-group">
-          {% for e in enrollments %}
-            <li class="list-group-item d-flex justify-content-between align-items-center">
-              Student ID: {{ e.student_id }}
-            </li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
-    {% endif %}
-
   </div>
 </div>
-{% endblock %}
+{% endblock content %}
 
+{% block scripts %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css">
+<script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
+
+<script id="enrolled-ids" type="application/json">
+{{ (enrollments | default([], true) | map(attribute='student_id') | list) | tojson }}
+</script>
+
+<script>
+(function () {
+  const form     = document.getElementById('enrollForm');
+  const alertBox = document.getElementById('formAlert');
+
+  form.addEventListener('submit', function (e) {
+    if (!form.checkValidity()) {
+      e.preventDefault();
+      e.stopPropagation();
+      form.classList.add('was-validated');
+      alertBox.className = 'alert alert-danger';
+      alertBox.textContent = 'Please fix the highlighted fields.';
+    }
+  }, false);
+})();
+</script>
+
+<script>
+// Mirror the async load pattern you used on create classroom
+document.addEventListener('DOMContentLoaded', async () => {
+  const selectEl = document.getElementById('student_ids');
+  const errorEl  = document.getElementById('studentsFetchError');
+
+  // Preselect already-enrolled IDs safely from JSON
+  const preselectedArr = JSON.parse(document.getElementById('enrolled-ids')?.textContent || '[]');
+  const preselected = new Set(preselectedArr.map(String)); // normalize to strings
+
+  const choices = new Choices(selectEl, {
+    removeItemButton: true,
+    placeholder: true,
+    placeholderValue: 'Select students…',
+    searchPlaceholderValue: 'Search students…',
+    shouldSort: false,
+    itemSelectText: '',
+    duplicateItemsAllowed: false
+  });
+
+  try {
+    // Expected JSON: { "data": [ { "id": 1, "full_name": "...", "email": "..." }, ... ] }
+    const res = await fetch('/api/students?role=student', { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const payload = await res.json();
+    const list = Array.isArray(payload) ? payload : payload.data;
+
+    choices.setChoices(
+      (list || []).map(s => {
+        const idStr = String(s.id);
+        return {
+          value: idStr,
+          label: s.full_name ? `${s.full_name} (${s.email || 'no email'})` : idStr,
+          selected: preselected.has(idStr),
+          disabled: false
+        };
+      }),
+      'value',
+      'label',
+      true
+    );
+  } catch (e) {
+    console.error('Student fetch failed:', e);
+    errorEl && errorEl.classList.remove('d-none');
+    choices.setChoices([{ value: '', label: 'Failed to load students', disabled: true }], 'value', 'label', true);
+  }
+});
+</script>
+{% endblock scripts %}

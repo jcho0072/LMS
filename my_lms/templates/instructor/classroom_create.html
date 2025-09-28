@@ -1,41 +1,185 @@
 {% extends "base.html" %}
-
 {% block title %}Create Classroom - Instructor Dashboard{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card">
-            <div class="card-header">
-                <h4 class="card-title mb-0">Create New Classroom</h4>
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header">
+        <h4 class="card-title mb-0">Create New Classroom</h4>
+      </div>
+
+      <div class="card-body">
+        <!-- Status / validation banner -->
+        <div id="formAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+
+        <!-- Create Classroom Form -->
+        <form id="classroomForm" method="POST" action="{{ url_for('classroom_create') }}" novalidate>
+          <!-- Course (required) -->
+          <div class="mb-3">
+            <label for="course_id" class="form-label">Course *</label>
+            {% if courses %}
+              <select id="course_id" name="course_id" class="form-select rounded-pill" required>
+                <option value="" selected disabled>Select a course</option>
+                {% for c in courses %}
+                  <option value="{{ c.id }}">{{ c.code }} — {{ c.title }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <!-- If not server-rendered, will be populated via API -->
+              <select id="course_id" name="course_id" class="form-select rounded-pill" required disabled>
+                <option selected disabled>Loading courses…</option>
+              </select>
+            {% endif %}
+            <div class="invalid-feedback">Please select a course.</div>
+          </div>
+
+          <!-- Classroom Name / ID -->
+          <div class="mb-3">
+            <label for="name" class="form-label">Classroom Name *</label>
+            <input type="text"
+                   class="form-control rounded-pill"
+                   id="name" name="name"
+                   placeholder="e.g., CS101-2025-T1-A"
+                   required minlength="3" maxlength="64"
+                   autocomplete="off">
+            <div class="form-text">Use a stable identifier (3–64 chars).</div>
+            <div class="invalid-feedback">Classroom name is required.</div>
+          </div>
+
+          <!-- Start Date -->
+          <div class="mb-4">
+            <label for="start_date" class="form-label">Start Date *</label>
+            <input type="date" class="form-control rounded-pill" id="start_date" name="start_date" required>
+            <div class="invalid-feedback">Start date is required.</div>
+          </div>
+
+          <!-- Duration (weeks) + computed end date preview -->
+          <div class="mb-4">
+            <label for="duration_weeks" class="form-label">Duration (weeks) *</label>
+            <input type="number"
+                   class="form-control rounded-pill"
+                   id="duration_weeks" name="duration_weeks"
+                   min="1" max="52" inputmode="numeric" pattern="[0-9]*" required>
+            <div class="form-text">
+              Ends on: <span id="endDatePreview" class="fw-semibold">—</span>
             </div>
-            <div class="card-body">
-                <!-- Create Classroom Form -->
-                <form method="POST" action="{{ url_for('classroom_create') }}">
-                    <div class="mb-3">
-                        <!-- Classroom Title Input Field -->
-                        <label for="name" class="form-label">Classroom Name *</label>
-                        <input type="text" class="form-control rounded-pill" id="name" name="name" required>
-                    </div>
-                    <!-- Classroom Start Date Input Field -->
-                    <div class="mb-4">
-                        <label for="start_date" class="form-label">Classroom Start Date *</label>
-                        <input type="date" class="form-control rounded-pill" id="start_date" name="start_date" required>
-                    </div>
-                    <!-- Classroom Duration Input Field -->
-                    <div class="mb-4">
-                        <label for="duration_weeks" class="form-label">Classroom Duration Weeks*</label>
-                        <input type="number" class="form-control rounded-pill" id="duration_weeks" name="duration_weeks" min="1" required>
-                    </div>
-                    <div class="d-grid gap-2 d-md-flex">
-                        <!-- Create Classroom Button -->
-                        <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">Create Classroom</button>
-                        <!-- Cancel Button -->
-                        <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">Cancel</a>
-                    </div>
-                </form>
+            <div class="invalid-feedback">Enter a valid duration (1–52 weeks).</div>
+          </div>
+
+          <!-- Enroll Students (multi-select dropdown with Choices.js) -->
+          <div class="mb-4">
+            <label for="student_ids" class="form-label">Enroll Students</label>
+            <select id="student_ids" name="student_ids" multiple></select>
+            <div class="form-text">Select one or more students. Use the search box to filter.</div>
+            <div id="studentsFetchError" class="text-danger small mt-1 d-none">
+              Failed to load students. Please reload or contact admin.
             </div>
-        </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="d-grid gap-2 d-md-flex">
+            <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">
+              Create Classroom
+            </button>
+            <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+              Cancel
+            </a>
+          </div>
+
+          <!-- CSRF (if using Flask-WTF) -->
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+        </form>
+      </div>
     </div>
+  </div>
 </div>
-{% endblock %}
+{% endblock content %}
+
+{% block scripts %}
+<!-- Choices.js (only include once globally; okay to keep here if not in base.html) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css">
+<script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
+
+<script>
+(function () {
+  const form       = document.getElementById('classroomForm');
+  const startEl    = document.getElementById('start_date');
+  const weeksEl    = document.getElementById('duration_weeks');
+  const endPreview = document.getElementById('endDatePreview');
+  const alertBox   = document.getElementById('formAlert');
+
+  // End date preview
+  function recomputeEndDate() {
+    const start = startEl.value;
+    const w = parseInt(weeksEl.value, 10);
+    if (!start || !Number.isInteger(w) || w < 1) {
+      endPreview.textContent = '—';
+      return;
+    }
+    const d = new Date(start + 'T00:00:00');
+    d.setDate(d.getDate() + (w * 7));
+    endPreview.textContent = d.toISOString().slice(0,10);
+  }
+  startEl && startEl.addEventListener('change', recomputeEndDate);
+  weeksEl && weeksEl.addEventListener('input', recomputeEndDate);
+
+  // Basic HTML5 validation hook
+  form.addEventListener('submit', function (e) {
+    if (!form.checkValidity()) {
+      e.preventDefault();
+      e.stopPropagation();
+      form.classList.add('was-validated');
+      alertBox.className = 'alert alert-danger';
+      alertBox.textContent = 'Please fix the highlighted fields.';
+    }
+  }, false);
+})();
+</script>
+
+<script>
+// ---- Students multi-select (Choices.js) ----
+document.addEventListener('DOMContentLoaded', async () => {
+  const el = document.getElementById('student_ids');
+  const errorEl = document.getElementById('studentsFetchError');
+
+  const choices = new Choices(el, {
+    removeItemButton: true,
+    placeholder: true,
+    placeholderValue: 'Select students…',
+    searchPlaceholderValue: 'Search students…',
+    shouldSort: false,
+    itemSelectText: '',
+    duplicateItemsAllowed: false
+  });
+
+  try {
+    const res = await fetch('/api/students?role=student', { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const payload = await res.json();
+    const list = Array.isArray(payload) ? payload : payload.data;
+
+    choices.setChoices(
+      (list || []).map(s => ({
+        value: s.id,
+        label: s.full_name ? `${s.full_name} (${s.email || 'no email'})` : String(s.id),
+        selected: false,
+        disabled: false
+      })),
+      'value',
+      'label',
+      true
+    );
+  } catch (e) {
+    console.error('Student fetch failed:', e);
+    if (errorEl) errorEl.classList.remove('d-none');
+    // Fallback so the field isn't empty:
+    choices.setChoices([{ value: '', label: 'Failed to load students', disabled: true }], 'value', 'label', true);
+  }
+});
+</script>
+
+<script>
+
+</script>
+{% endblock scripts %}
