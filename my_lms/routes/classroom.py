@@ -175,6 +175,37 @@ def register_routes(app):
         db.session.commit()
         flash("Lesson added to classroom.", "success")
         return redirect(url_for("instructor_view_classroom", code=classroom.code))
+    
+    
+
+    # JSON API for Implement POST /classrooms/{id}/lessons API
+    @app.route("/classrooms/<int:cid>/lessons", methods=["POST"])
+    @login_required
+    def set_classroom_lessons(cid):
+        classroom = Classroom.query.get_or_404(cid)
+
+        if current_user.role != "instructor" or classroom.instructor_id != current_user.id:
+            abort(403)
+
+        data = request.get_json(force=True) or {}
+        lesson_ids = data.get("lesson_ids", [])
+        if not isinstance(lesson_ids, list):
+            return jsonify({"error": "lesson_ids must be a list"}), 400
+
+        # Validate: all lessons belong to course
+        allowed = {cl.lesson_id for cl in CourseLesson.query.filter_by(course_id=classroom.course_id)}
+        for lid in lesson_ids:
+            if lid not in allowed:
+                return jsonify({"error": f"Lesson {lid} not in course"}), 400
+
+        # Replace existing rows
+        ClassroomLesson.query.filter_by(classroom_id=cid).delete()
+        for order, lid in enumerate(lesson_ids):
+            db.session.add(ClassroomLesson(classroom_id=cid, lesson_id=lid, sort_order=order))
+        db.session.commit()
+
+        return jsonify({"classroom_id": cid, "lesson_ids": lesson_ids}), 200
+
 
 
     # OPTIONAL JSON API versions , unlikely to be used for now 
