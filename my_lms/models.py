@@ -279,7 +279,3 @@ class ClassroomEnrollment(db.Model):
     active = db.Column(db.Boolean, nullable=False, server_default=db.text("TRUE"))
     classroom = db.relationship("Classroom", back_populates="enrollments")
     student = db.relationship("User")
-
-    __table_args__ = (
-        db.UniqueConstraint("classroom_id", "student_id", name="uq_classroom_student"),
-    )

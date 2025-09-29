@@ -2,8 +2,7 @@
 from datetime import date
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort
 from flask_login import login_required, current_user
-from models import User
-from models import db, User, Classroom, ClassroomEnrollment
+from models import db, User, Classroom, CourseLesson, Lesson, ClassroomLesson, ClassroomEnrollment
 import secrets, string
 
 ALPHABET = string.ascii_uppercase + string.digits
@@ -79,7 +78,22 @@ def register_routes(app):
         instr = User.query.get(c.instructor_id)
         
         enrollments = ClassroomEnrollment.query.filter_by(classroom_id=c.id).all()
-        return render_template("instructor/classroom_detail.html", classroom=c, enrollments=enrollments, instructor=instr)
+
+        allowed_lessons = (
+                        db.session.query(Lesson)
+                        .join(CourseLesson, CourseLesson.lesson_id == Lesson.id)
+                        .filter(CourseLesson.course_id == c.course_id)
+                        .order_by(Lesson.order, Lesson.title)
+                        .all()
+                            )
+
+        return render_template(
+                "instructor/classroom_detail.html",
+                classroom=c,
+                enrollments=enrollments,
+                instructor=instr,
+                allowed_lessons= allowed_lessons,
+            )
 
     # -----------------------
     # Instructor: enroll students (bulk by user IDs)
@@ -120,6 +134,48 @@ def register_routes(app):
             classroom=c,
             enrollments=enrollments
         )
+    
+
+    # inside register_routes(app)
+
+    @app.route("/instructor/classrooms/<int:cid>/lessons/add", methods=["POST"])
+    @login_required
+    def instructor_add_classroom_lesson(cid):
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
+            return redirect(url_for("home"))
+
+        classroom = Classroom.query.get_or_404(cid)
+        if classroom.instructor_id != current_user.id:
+            abort(403)
+
+        lesson_id = request.form.get("lesson_id", type=int)
+        if not lesson_id:
+            flash("lesson_id is required.", "danger")
+            return redirect(url_for("instructor_view_classroom", code=classroom.code))
+
+        # ensure lesson belongs to the classroom's course
+        allowed = {
+            cl.lesson_id
+            for cl in CourseLesson.query.filter_by(course_id=classroom.course_id)
+        }
+        if lesson_id not in allowed:
+            flash("Lesson does not belong to the selected course.", "danger")
+            return redirect(url_for("instructor_view_classroom", code=classroom.code))
+
+        # idempotency, no duplicating the link
+        exists = ClassroomLesson.query.filter_by(
+            classroom_id=cid, lesson_id=lesson_id
+        ).first()
+        if exists:
+            flash("Lesson is already in this classroom.", "info")
+            return redirect(url_for("instructor_view_classroom", code=classroom.code))
+
+        db.session.add(ClassroomLesson(classroom_id=cid, lesson_id=lesson_id))
+        db.session.commit()
+        flash("Lesson added to classroom.", "success")
+        return redirect(url_for("instructor_view_classroom", code=classroom.code))
+
 
     # OPTIONAL JSON API versions , unlikely to be used for now 
     @app.route("/api/classrooms", methods=["POST"])
