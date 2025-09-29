@@ -1,4 +1,4 @@
-from flask_sqlalchemy import SQLAlchemy
+from flask_sqlalchemy import SQLAlchemy, func
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import CheckConstraint
@@ -237,26 +237,48 @@ class LessonCompletion(db.Model):  # keep for lessons that dont support quizzes 
 class Classroom(db.Model):
     __tablename__ = "classrooms"
     id = db.Column(db.Integer, primary_key=True)
-    code = db.Column(db.String(16), unique=True, nullable=False)  # shareable unique identifier
-    name = db.Column(db.String(120), nullable=False)
-    start_date = db.Column(db.Date, nullable=False)
-    duration_weeks = db.Column(db.Integer, nullable=False)
-    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
+    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    name = db.Column(db.String(120))
+    start_date = db.Column(db.DateTime, nullable=False)
+    end_date = db.Column(db.DateTime, nullable=False)
+    status = db.Column(db.Enum("draft","active","completed","archived", name="classroom_status"),
+                       nullable=False, default="draft")
+    created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
+    updated_at = db.Column(db.DateTime, server_default=func.now(),
+                           onupdate=func.now(), nullable=False)
 
-    instructor = db.relationship("User", backref="classrooms") 
+    course = db.relationship("Course")
+    instructor = db.relationship("User")
+    lessons = db.relationship("ClassroomLesson", cascade="all, delete-orphan",
+                              back_populates="classroom")
+    enrollments = db.relationship("ClassroomEnrollment", cascade="all, delete-orphan",
+                                  back_populates="classroom")
 
     __table_args__ = (
-        CheckConstraint("duration_weeks > 0", name="ck_classrooms_duration_positive"),
+    CheckConstraint("end_date > start_date", name="ck_classrooms_end_after_start"),
     )
+
+
+class ClassroomLesson(db.Model):
+    __tablename__ = "classroom_lessons"
+    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id"), primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), primary_key=True)
+    sort_order = db.Column(db.Integer, nullable=False, default=0)
+    classroom = db.relationship("Classroom", back_populates="lessons")
+    lesson = db.relationship("Lesson")
 
 
 class ClassroomEnrollment(db.Model):
     __tablename__ = "classroom_enrollments"
-    id = db.Column(db.Integer, primary_key=True)
-    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id", ondelete="CASCADE"), nullable=False, index=True)
-    student_id = db.Column(db.Integer, nullable=False, index=True)  # mirror CourseEnrollment.student_id (points to users.id)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id"), primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    role = db.Column(db.Enum("student","ta", name="classroom_role"), nullable=False,
+                     server_default="student")
+    enrolled_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
+    active = db.Column(db.Boolean, nullable=False, server_default=db.text("TRUE"))
+    classroom = db.relationship("Classroom", back_populates="enrollments")
+    student = db.relationship("User")
 
     __table_args__ = (
         db.UniqueConstraint("classroom_id", "student_id", name="uq_classroom_student"),
