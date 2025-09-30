@@ -1,11 +1,21 @@
-from flask_sqlalchemy import SQLAlchemy, func
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import CheckConstraint
 from datetime import datetime
+import secrets, string  # <-- for classroom code generation
 
 db = SQLAlchemy()
 
+# ---- helpers ---------------------------------------------------------------
+
+def _gen_classroom_code(n: int = 8) -> str:
+    alphabet = string.ascii_uppercase + string.digits
+    return ''.join(secrets.choice(alphabet) for _ in range(n))
+
+
+# ---- core models -----------------------------------------------------------
 
 class User(UserMixin, db.Model):
     """
@@ -35,7 +45,7 @@ class User(UserMixin, db.Model):
 
     def __repr__(self):
         return f"<User {self.username} - {self.full_name}>"
-    
+
 
 class Course(db.Model):
     """
@@ -71,7 +81,7 @@ class CourseEnrollment(db.Model):
     course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
     student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     enrolled_at = db.Column(db.DateTime, default=db.func.current_timestamp())
-    grade = db.Column(db.Integer, nullable = True)
+    grade = db.Column(db.Integer, nullable=True)
 
     status = db.Column(db.String(20), nullable=False, default='in_progress')  # in_progress | pass | fail
     must_reenroll = db.Column(db.Boolean, nullable=False, default=False)
@@ -107,7 +117,7 @@ class Lesson(db.Model):
     video_url = db.Column(db.String(500))
     file_path = db.Column(db.String(500))
     order = db.Column(db.Integer, default=0)
-    deadline = db.Column(db.DateTime)
+    deadline = db.Column(db.DateTime)  # OK to keep even if not shown in UI
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     status = db.Column(db.String(20), default='pending')  # pending | approved | rejected
     original_version_id = db.Column(db.Integer, db.ForeignKey('lessons.id'))
@@ -219,8 +229,6 @@ class QuizAnswer(db.Model):
         return f"<QuizAnswer {self.answer_value} - {'Correct' if self.is_correct else 'Incorrect'}>"
 
 
-
-
 class LessonCompletion(db.Model):  # keep for lessons that dont support quizzes for completion 
     __tablename__ = "lesson_completions"
     id = db.Column(db.Integer, primary_key=True)
@@ -237,11 +245,20 @@ class LessonCompletion(db.Model):  # keep for lessons that dont support quizzes 
 class Classroom(db.Model):
     __tablename__ = "classrooms"
     id = db.Column(db.Integer, primary_key=True)
+
+    # NEW: human-friendly code for joining/URL
+    code = db.Column(db.String(16), unique=True, index=True, nullable=False, default=_gen_classroom_code)
+
     course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
     instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     name = db.Column(db.String(120))
+
     start_date = db.Column(db.DateTime, nullable=False)
     end_date = db.Column(db.DateTime, nullable=False)
+
+    # NEW: you reference this in templates/routes
+    duration_weeks = db.Column(db.Integer, nullable=False, default=1)
+
     status = db.Column(db.Enum("draft","active","completed","archived", name="classroom_status"),
                        nullable=False, default="draft")
     created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
@@ -256,7 +273,7 @@ class Classroom(db.Model):
                                   back_populates="classroom")
 
     __table_args__ = (
-    CheckConstraint("end_date > start_date", name="ck_classrooms_end_after_start"),
+        CheckConstraint("end_date > start_date", name="ck_classrooms_end_after_start"),
     )
 
 

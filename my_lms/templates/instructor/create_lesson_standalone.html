@@ -58,12 +58,6 @@
               <textarea class="form-control" id="description" name="description" rows="3" 
                         placeholder="Enter a brief description of this lesson..." required>{% if description %}{{ description }}{% elif lesson %}{{ lesson.description }}{% endif %}</textarea>
             </div>
-
-            <div class="mb-3">
-              <label for="deadline" class="form-label fw-semibold">Deadline (Optional)</label>
-              <input type="datetime-local" class="form-control" id="deadline" name="deadline"
-                     value="{% if deadline %}{{ deadline }}{% elif lesson and lesson.deadline %}{{ lesson_deadline_display }}{% endif %}">
-            </div>
           </div>
 
           <!-- Content Types -->

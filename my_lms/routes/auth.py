@@ -4,141 +4,132 @@ from models import User, db
 
 def register_routes(app):
     """
-    Register all auth-related routes: login, logout, register.
+    Auth routes: login, logout, register.
+    Policy:
+      - ALL users (students/instructors/admins) require admin approval before they can log in.
     """
 
+    # ---------- helpers ----------
+    def _redirect_after_login(user: User):
+        target = request.args.get("next")
+        if target:
+            return redirect(target)
+        # Land by role (adjust endpoints if yours differ)
+        if user.role == "instructor":
+            return redirect(url_for("instructor_dashboard") if "instructor_dashboard" in app.view_functions else url_for("home"))
+        if user.role == "admin":
+            return redirect(url_for("admin_dashboard") if "admin_dashboard" in app.view_functions else url_for("home"))
+        return redirect(url_for("student_my_courses") if "student_my_courses" in app.view_functions else url_for("home"))
+
+    # ---------- login ----------
     @app.route('/login', methods=['GET', 'POST'])
     def login():
-        """
-        User log in
-        """
-        # If user is already authenticated, redirect to home
         if current_user.is_authenticated:
             flash('You are already logged in.', 'info')
             return redirect(url_for('home'))
 
-        # Handle POST request
         if request.method == 'POST':
-            # Get form data
-            identifier = request.form.get('username')
-            password = request.form.get('password')
-            remember = True if request.form.get('remember') else False
+            identifier = (request.form.get('username') or '').strip()
+            password   = request.form.get('password') or ''
+            remember   = bool(request.form.get('remember'))
 
-            # Find the user
             user = User.query.filter((User.username == identifier) | (User.email == identifier)).first()
 
-            # Validate user & password
             if not user or not user.check_password(password):
                 flash('Invalid username/email or password.', 'danger')
-                return render_template('login.html')
+                # PRG pattern to avoid resubmission and keep flashes clean
+                return redirect(url_for('login'))
 
-            # Check user account status
+            # Gate for ALL roles: must be approved
             if user.status != 'approved':
                 if user.status == 'pending':
-                    flash('Your account is pending approval. Please wait for administrator approval before logging in.', 'warning')
+                    flash('Your account is pending approval. Please wait for an administrator to approve it.', 'warning')
                 elif user.status == 'rejected':
-                    flash('Your account has been rejected. Please contact administrator.', 'danger')
-                return render_template('login.html')
+                    flash('Your account has been rejected. Please contact the administrator.', 'danger')
+                else:
+                    flash('Your account is not approved yet.', 'warning')
+                return redirect(url_for('login'))
 
-            # Login user
             login_user(user, remember=remember)
             flash(f'Welcome back, {user.username}!', 'success')
-            return redirect(url_for('home'))
+            return _redirect_after_login(user)
 
-        # Display login page
         return render_template('login.html')
 
+    # ---------- logout ----------
     @app.route('/logout')
     @login_required
     def logout():
-        """
-        User log out
-        """
         logout_user()
         flash('You have been successfully logged out.', 'info')
         return redirect(url_for('home'))
 
+    # ---------- register ----------
     @app.route('/register', methods=['GET', 'POST'])
     def register():
-        """
-        User register a new account
-        """
         if current_user.is_authenticated:
             return redirect(url_for('home'))
 
         if request.method == 'POST':
-            # Get form data
-            title = request.form.get('title')
-            first_name = request.form.get('first_name')
-            last_name = request.form.get('last_name')
-            username = request.form.get('username')
-            email = request.form.get('email')
-            password = request.form.get('password')
-            confirm_password = request.form.get('confirm_password')
-            role = request.form.get('role')
+            title            = (request.form.get('title') or '').strip()
+            first_name       = (request.form.get('first_name') or '').strip()
+            last_name        = (request.form.get('last_name') or '').strip()
+            username         = (request.form.get('username') or '').strip()
+            email            = (request.form.get('email') or '').strip()
+            password         = request.form.get('password') or ''
+            confirm_password = request.form.get('confirm_password') or ''
+            role             = (request.form.get('role') or 'student').strip().lower()
 
             errors = False
-
             if not first_name or not last_name:
-                flash('First name and last name are required.', 'danger')
-                errors = True
-
-            # Username unique (except rejected)
-            existing_user = User.query.filter(
-                User.username == username,
-                User.status != 'rejected'
-            ).first()
-            if existing_user:
-                flash('Username already taken. Please choose a different one.', 'danger')
-                errors = True
-
-            # Email unique (except rejected)
-            existing_email = User.query.filter(
-                User.email == email,
-                User.status != 'rejected'
-            ).first()
-            if existing_email:
-                flash('Email address is already registered.', 'danger')
-                errors = True
-
-            # Password confirm
+                flash('First name and last name are required.', 'danger'); errors = True
+            if not username:
+                flash('Username is required.', 'danger'); errors = True
+            if not email:
+                flash('Email is required.', 'danger'); errors = True
             if password != confirm_password:
-                flash('Passwords do not match. Please try again.', 'danger')
-                errors = True
+                flash('Passwords do not match.', 'danger'); errors = True
+
+            # Uniqueness (ignore previously rejected only if you allow resubmission)
+            if User.query.filter(User.username == username, User.status != 'rejected').first():
+                flash('Username already taken. Please choose a different one.', 'danger'); errors = True
+            if User.query.filter(User.email == email, User.status != 'rejected').first():
+                flash('Email address is already registered.', 'danger'); errors = True
 
             if errors:
                 return render_template('register.html')
 
-            # Resubmit a rejected account if same identifier
+            # Allow resubmission for previously rejected accounts: set back to pending
             rejected_user = User.query.filter(
-                (User.username == username) | (User.email == email),
-                User.status == 'rejected'
+                ((User.username == username) | (User.email == email)) & (User.status == 'rejected')
             ).first()
 
             if rejected_user:
-                rejected_user.title = title
+                rejected_user.title      = title
                 rejected_user.first_name = first_name
-                rejected_user.last_name = last_name
-                rejected_user.role = role
-                rejected_user.status = 'pending'
+                rejected_user.last_name  = last_name
+                rejected_user.role       = role
+                rejected_user.status     = 'pending'      # approval required for ALL roles
                 rejected_user.set_password(password)
                 db.session.commit()
-                flash('Your account application has been resubmitted for approval!', 'info')
-            else:
-                new_user = User(
-                    title=title,
-                    first_name=first_name,
-                    last_name=last_name,
-                    username=username,
-                    email=email,
-                    role=role,
-                    status='pending'
-                )
-                new_user.set_password(password)
-                db.session.add(new_user)
-                db.session.commit()
-                flash('Your account has been created successfully! Please wait for administrator approval before logging in.', 'info')
+                flash('Your account application has been resubmitted for approval.', 'info')
+                return redirect(url_for('login'))
 
+            # Fresh account: ALWAYS pending (instructor/student/admin)
+            new_user = User(
+                title=title,
+                first_name=first_name,
+                last_name=last_name,
+                username=username,
+                email=email,
+                role=role,
+                status='pending'
+            )
+            new_user.set_password(password)
+            db.session.add(new_user)
+            db.session.commit()
+
+            flash('Account created. An administrator must approve your account before you can log in.', 'info')
             return redirect(url_for('login'))
 
         return render_template('register.html')

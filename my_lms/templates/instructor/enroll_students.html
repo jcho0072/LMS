@@ -1,44 +1,135 @@
 {% extends "base.html" %}
-{% block title %}Enroll Students - Instructor Dashboard{% endblock %}
+{% block title %}Create Classroom - Instructor Dashboard{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-8">
-    <div class="card">
-      <div class="card-header">
-        <h4 class="card-title mb-0">Enroll Students in {{ classroom.name }}</h4>
+  <div class="col-lg-8">
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <h4 class="card-title mb-0 fw-semibold text-dark">Create New Classroom</h4>
       </div>
 
       <div class="card-body">
-        <!-- Status / validation banner (same pattern) -->
+        <!-- Status / validation banner -->
         <div id="formAlert" class="alert d-none" role="alert" aria-live="polite"></div>
 
-        <!-- Enroll Form (same structure as create classroom) -->
-        <form id="enrollForm" method="POST" action="{{ url_for('instructor_enroll_students', code=classroom.code) }}" novalidate>
+        <!-- Create Classroom Form -->
+        <form id="classroomForm" method="POST" action="{{ url_for('classroom_create') }}" novalidate>
 
-          <!-- Enroll Students  -->
+          <!-- Course (required) -->
+          <div class="mb-3">
+            <label for="course_id" class="form-label">Course *</label>
+            {% if courses and courses|length > 0 %}
+              <select id="course_id" name="course_id" class="form-select rounded-pill" required>
+                <option value="" selected disabled>Select a course</option>
+                {% for c in courses %}
+                  <option value="{{ c.id }}">{{ c.title }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <select id="course_id" name="course_id" class="form-select rounded-pill" required disabled>
+                <option selected disabled>No courses found</option>
+              </select>
+            {% endif %}
+            <div class="invalid-feedback">Please select a course.</div>
+          </div>
+
+          <!-- Classroom Name -->
+          <div class="mb-3">
+            <label for="name" class="form-label">Classroom Name *</label>
+            <input type="text"
+                   class="form-control rounded-pill"
+                   id="name" name="name"
+                   placeholder="e.g., CS101-2025-T1-A"
+                   required minlength="3" maxlength="64"
+                   autocomplete="off">
+            <div class="form-text">Use a stable identifier (3–64 characters).</div>
+            <div class="invalid-feedback">Classroom name is required.</div>
+          </div>
+
+          <!-- Start Date -->
+          <div class="mb-3">
+            <label for="start_date" class="form-label">Start Date *</label>
+            <input type="date" class="form-control rounded-pill" id="start_date" name="start_date" required>
+            <div class="invalid-feedback">Start date is required.</div>
+          </div>
+
+          <!-- Duration (weeks) + computed end date preview -->
           <div class="mb-4">
-            <label for="student_ids" class="form-label">Enroll Students *</label>
-            <select id="student_ids" name="student_ids" multiple required></select>
-            <div class="form-text">Select one or more students. Use the search box to filter.</div>
-            <div id="studentsFetchError" class="text-danger small mt-1 d-none">
-              Failed to load students. Please reload or contact admin.
+            <label for="duration_weeks" class="form-label">Duration (weeks) *</label>
+            <input type="number"
+                   class="form-control rounded-pill"
+                   id="duration_weeks" name="duration_weeks"
+                   min="1" max="52" inputmode="numeric" pattern="[0-9]*" required>
+            <div class="form-text">
+              Ends on: <span id="endDatePreview" class="fw-semibold">—</span>
             </div>
-            <div class="invalid-feedback">Please select at least one student.</div>
+            <div class="invalid-feedback">Enter a valid duration (1–52 weeks).</div>
+          </div>
+
+          <!-- Enroll Students (checkbox list like enroll page) -->
+          <div class="mb-2">
+            <label class="form-label">Enroll Students</label>
+
+            <!-- Toolbar -->
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <input id="studentFilter" class="form-control" type="search"
+                     placeholder="Search by name or email…" style="max-width: 360px;">
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="selectAllShown">
+                Select all (filtered)
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="clearAll">
+                Clear all
+              </button>
+              <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
+            </div>
+
+            <!-- List -->
+            <div class="border rounded" id="studentList" role="group" aria-label="Students">
+              {% if students and students|length > 0 %}
+                <div class="list-group list-group-flush">
+                  {% for s in students %}
+                    {% set full = ((s.first_name or '') ~ ' ' ~ (s.last_name or '')).strip() %}
+                    <label class="list-group-item d-flex align-items-center justify-content-between"
+                           data-search="{{ (full ~ ' ' ~ (s.email or ''))|lower }}">
+                      <div class="d-flex align-items-center">
+                        <input class="form-check-input me-3 student-checkbox"
+                               type="checkbox"
+                               name="student_ids"
+                               value="{{ s.id }}">
+                        <div>
+                          <div class="fw-semibold">
+                            {{ full if full else 'Unnamed' }}
+                            <span class="text-muted">(#{{ s.id }})</span>
+                          </div>
+                          {% if s.email %}<div class="small text-muted">{{ s.email }}</div>{% endif %}
+                        </div>
+                      </div>
+                    </label>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="p-3 text-muted">No approved students available to enroll.</div>
+              {% endif %}
+            </div>
+
+            <div class="form-text mt-2">You can add students now, or skip and enroll later.</div>
           </div>
 
           <!-- Actions -->
-          <div class="d-grid gap-2 d-md-flex">
+          <div class="d-grid gap-2 d-md-flex mt-4">
             <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">
-              Save Enrollments
+              Create Classroom
             </button>
-            <a href="{{ url_for('instructor_view_classroom', code=classroom.code) }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            <a href="{{ url_for('instructor_dashboard') }}"
+               class="btn btn-outline-secondary rounded-pill shadow text-dark">
               Cancel
             </a>
           </div>
 
-          <!-- CSRF -->
-          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+          {% if csrf_token is defined %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% endif %}
         </form>
       </div>
     </div>
@@ -47,17 +138,27 @@
 {% endblock content %}
 
 {% block scripts %}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css">
-<script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
-
-<script id="enrolled-ids" type="application/json">
-{{ (enrollments | default([], true) | map(attribute='student_id') | list) | tojson }}
-</script>
-
 <script>
 (function () {
-  const form     = document.getElementById('enrollForm');
-  const alertBox = document.getElementById('formAlert');
+  const form       = document.getElementById('classroomForm');
+  const startEl    = document.getElementById('start_date');
+  const weeksEl    = document.getElementById('duration_weeks');
+  const endPreview = document.getElementById('endDatePreview');
+  const alertBox   = document.getElementById('formAlert');
+
+  function recomputeEndDate() {
+    const start = startEl.value;
+    const w = parseInt(weeksEl.value, 10);
+    if (!start || !Number.isInteger(w) || w < 1) {
+      endPreview.textContent = '—';
+      return;
+    }
+    const d = new Date(start + 'T00:00:00');
+    d.setDate(d.getDate() + (w * 7));
+    endPreview.textContent = d.toISOString().slice(0,10);
+  }
+  startEl?.addEventListener('change', recomputeEndDate);
+  weeksEl?.addEventListener('input', recomputeEndDate);
 
   form.addEventListener('submit', function (e) {
     if (!form.checkValidity()) {
@@ -72,51 +173,61 @@
 </script>
 
 <script>
-// Mirror the async load pattern you used on create classroom
-document.addEventListener('DOMContentLoaded', async () => {
-  const selectEl = document.getElementById('student_ids');
-  const errorEl  = document.getElementById('studentsFetchError');
+(function () {
+  // Checkbox list behavior (same pattern as enroll page)
+  const listEl   = document.getElementById('studentList');
+  const filterEl = document.getElementById('studentFilter');
+  const selectAllBtn = document.getElementById('selectAllShown');
+  const clearAllBtn  = document.getElementById('clearAll');
+  const counterEl    = document.getElementById('counter');
 
-  // Preselect already-enrolled IDs safely from JSON
-  const preselectedArr = JSON.parse(document.getElementById('enrolled-ids')?.textContent || '[]');
-  const preselected = new Set(preselectedArr.map(String)); // normalize to strings
+  function visibleItems() {
+    return Array.from(listEl?.querySelectorAll('.list-group-item') || [])
+                .filter(it => it.style.display !== 'none');
+  }
 
-  const choices = new Choices(selectEl, {
-    removeItemButton: true,
-    placeholder: true,
-    placeholderValue: 'Select students…',
-    searchPlaceholderValue: 'Search students…',
-    shouldSort: false,
-    itemSelectText: '',
-    duplicateItemsAllowed: false
+  function applyFilter() {
+    const q = (filterEl?.value || '').trim().toLowerCase();
+    let shown = 0;
+    (listEl?.querySelectorAll('.list-group-item') || []).forEach(it => {
+      const hit = (it.dataset.search || '').includes(q);
+      it.style.display = hit ? '' : 'none';
+      if (hit) shown++;
+    });
+    updateCounter(shown);
+  }
+
+  function updateCounter(shownCount) {
+    if (!listEl || !counterEl) return;
+    const total = listEl.querySelectorAll('.list-group-item').length;
+    const shown = (shownCount != null) ? shownCount : visibleItems().length;
+    const checked = visibleItems()
+      .map(it => it.querySelector('.student-checkbox'))
+      .filter(cb => cb && cb.checked).length;
+    counterEl.textContent = `${shown}/${total} shown • ${checked} selected (shown)`;
+  }
+
+  filterEl?.addEventListener('input', applyFilter);
+
+  selectAllBtn?.addEventListener('click', () => {
+    visibleItems().forEach(it => {
+      const cb = it.querySelector('.student-checkbox');
+      if (cb) cb.checked = true;
+    });
+    updateCounter();
   });
 
-  try {
-    // Expected JSON: { "data": [ { "id": 1, "full_name": "...", "email": "..." }, ... ] }
-    const res = await fetch('/api/students?role=student', { headers: { 'Accept': 'application/json' } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const payload = await res.json();
-    const list = Array.isArray(payload) ? payload : payload.data;
+  clearAllBtn?.addEventListener('click', () => {
+    (listEl?.querySelectorAll('.student-checkbox') || []).forEach(cb => cb.checked = false);
+    updateCounter();
+  });
 
-    choices.setChoices(
-      (list || []).map(s => {
-        const idStr = String(s.id);
-        return {
-          value: idStr,
-          label: s.full_name ? `${s.full_name} (${s.email || 'no email'})` : idStr,
-          selected: preselected.has(idStr),
-          disabled: false
-        };
-      }),
-      'value',
-      'label',
-      true
-    );
-  } catch (e) {
-    console.error('Student fetch failed:', e);
-    errorEl && errorEl.classList.remove('d-none');
-    choices.setChoices([{ value: '', label: 'Failed to load students', disabled: true }], 'value', 'label', true);
-  }
-});
+  listEl?.addEventListener('change', e => {
+    if (e.target.classList.contains('student-checkbox')) updateCounter();
+  });
+
+  // init
+  if (listEl) updateCounter();
+})();
 </script>
 {% endblock scripts %}
