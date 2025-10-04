@@ -2,8 +2,7 @@
 from datetime import date
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort
 from flask_login import login_required, current_user
-from models import User
-from models import db, User, Classroom, ClassroomEnrollment
+from models import User, Course, db, User, Classroom, ClassroomEnrollment
 import secrets, string
 
 ALPHABET = string.ascii_uppercase + string.digits
@@ -28,26 +27,33 @@ def register_routes(app):
             name = (request.form.get("name") or "").strip()
             start_date_str = request.form.get("start_date")
             duration_weeks = request.form.get("duration_weeks", type=int)
+            course_id = request.form.get("course_id", type=int)
+
             if not name:
                 flash("Name is required.", "danger"); return redirect(request.url)
             if not start_date_str:
                 flash("Start date is required (YYYY-MM-DD).", "danger"); return redirect(request.url)
             if not duration_weeks or duration_weeks <= 0:
                 flash("Duration (weeks) must be a positive integer.", "danger"); return redirect(request.url)
-
+            if not course_id or not Course.query.filter_by(id=course_id, instructor_id=current_user.id).first():
+                flash("Please choose a valid course.", "danger"); return redirect(request.url)
+    
             c = Classroom(
                 name=name,
                 code=new_code(),
                 start_date=parse_date(start_date_str),
                 duration_weeks=duration_weeks,
                 instructor_id=current_user.id,
+                course_id=course_id,
             )
             db.session.add(c)
             db.session.commit()
             flash(f'Classroom "{c.name}" created. Code: {c.code}', "success")
             return redirect(url_for("instructor_list_classrooms"))
-
-        return render_template("instructor/classroom_create.html")
+        
+        # GET request:
+        courses = Course.query.filter_by(instructor_id=current_user.id).order_by(Course.title).all()
+        return render_template("instructor/classroom_create.html", courses=courses)
 
     # -----------------------
     # Instructor: list my classrooms

@@ -3,6 +3,11 @@ from flask_login import LoginManager
 from config import Config
 from models import db, User, Lesson
 import pytz
+from apscheduler.schedulers.background import BackgroundScheduler
+from utils.scheduler import close_overdue_classrooms
+from pytz import timezone
+from datetime import datetime, timedelta
+
 
 # ----------------------------
 # Flask app & configuration
