@@ -245,32 +245,33 @@ class LessonCompletion(db.Model):  # keep for lessons that dont support quizzes 
 class Classroom(db.Model):
     __tablename__ = "classrooms"
     id = db.Column(db.Integer, primary_key=True)
-
-    # NEW: human-friendly code for joining/URL
+        # NEW: human-friendly code for joining/URL
     code = db.Column(db.String(16), unique=True, index=True, nullable=False, default=_gen_classroom_code)
 
     course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
     instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
-    name = db.Column(db.String(120))
+    name = db.Column(db.String(120))    
 
-    start_date = db.Column(db.DateTime, nullable=False)
+    start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.DateTime, nullable=False)
 
-    # NEW: you reference this in templates/routes
-    duration_weeks = db.Column(db.Integer, nullable=False, default=1)
+
+    duration_weeks = db.Column(db.Integer, nullable=False)
 
     status = db.Column(db.Enum("draft","active","completed","archived", name="classroom_status"),
                        nullable=False, default="draft")
+        
     created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
     updated_at = db.Column(db.DateTime, server_default=func.now(),
-                           onupdate=func.now(), nullable=False)
+                            onupdate=func.now(), nullable=False)
 
-    course = db.relationship("Course")
+    instructor = db.relationship("User", backref="classrooms")
+    course = db.relationship("Course", backref="classrooms")
     instructor = db.relationship("User")
     lessons = db.relationship("ClassroomLesson", cascade="all, delete-orphan",
                               back_populates="classroom")
     enrollments = db.relationship("ClassroomEnrollment", cascade="all, delete-orphan",
-                                  back_populates="classroom")
+                                  back_populates="classroom") 
 
     __table_args__ = (
         CheckConstraint("end_date > start_date", name="ck_classrooms_end_after_start"),

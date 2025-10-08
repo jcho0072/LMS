@@ -1,8 +1,13 @@
+from apscheduler.schedulers.background import BackgroundScheduler
+import atexit
+import os
 from flask import Flask, redirect, url_for, flash
 from flask_login import LoginManager
 from config import Config
 from models import db, User, Lesson
 import pytz
+from utils.scheduler import close_overdue_classrooms
+
 
 # ----------------------------
 # Flask app & configuration
@@ -107,6 +112,36 @@ with app.app_context():
             updated = True
     if updated:
         db.session.commit()
+
+# ---- Scheduler (auto-close classrooms) ----
+def start_scheduler(app):
+    # Avoid double-start when using Flask reloader in debug
+    if app.debug and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+        return
+
+    scheduler = BackgroundScheduler(timezone="Asia/Kuala_Lumpur")
+
+    # Run daily just after midnight KL time
+    scheduler.add_job(
+        func=lambda: (app.app_context().push(), close_overdue_classrooms()),
+        trigger="cron",
+        hour=0,
+        minute=5,
+        id="close_overdue_classrooms_daily",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+
+    # Optional: also run hourly as a safety net
+    # scheduler.add_job(lambda: (app.app_context().push(), close_overdue_classrooms()),
+    #                   "cron", minute=15, id="close_overdue_classrooms_hourly", replace_existing=True)
+
+    scheduler.start()
+    atexit.register(lambda: scheduler.shutdown(wait=False))
+
+start_scheduler(app)
 
 # ----------------------------
 # Entrypoint
