@@ -242,9 +242,13 @@ class Classroom(db.Model):
     start_date = db.Column(db.Date, nullable=False)
     duration_weeks = db.Column(db.Integer, nullable=False)
     instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
+    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
+    status = db.Column(db.String(20), default="open", index=True)                    
+    closed_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
-    instructor = db.relationship("User", backref="classrooms") 
+    instructor = db.relationship("User", backref="classrooms")
+    course = db.relationship("Course", backref="classrooms")
 
     __table_args__ = (
         CheckConstraint("duration_weeks > 0", name="ck_classrooms_duration_positive"),
