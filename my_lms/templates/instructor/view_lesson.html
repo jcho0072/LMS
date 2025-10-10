@@ -26,12 +26,7 @@
     <!-- Lesson container -->
     <div class="card shadow-sm border-0 rounded-4 mb-4">
       <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-<<<<<<< HEAD
-        <h4 class="card-title mb-0 fw-semibold text-dark">
-          <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
-          {{ lesson.title }}
-        </h4>
-=======
+
         <h4 class="card-title mb-0 fw-semibold text-dark">{{ lesson.title }}</h4>
 
       <div class="mt-3">
@@ -44,7 +39,6 @@
             <i class="fas fa-copy me-1"></i> Copy
           </button>
         </div>
->>>>>>> 0bdb5a3 (updated the Classroom page and lesson selection, add lesson ID for lessons, redesign class room detail page)
       </div>
 
       <div class="card-body">
@@ -60,18 +54,6 @@
         <!-- Top meta + actions -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
           <div class="d-flex align-items-center flex-wrap gap-2">
-<<<<<<< HEAD
-            <span class="badge bg-light text-dark border">ID: {{ lesson.id }}</span>
-            <span class="badge bg-secondary">Order: {{ lesson.order }}</span>
-
-            {% if lesson.deadline %}
-              <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning text-dark{% endif %}">
-                Deadline: {{ lesson.deadline|kltime }}
-              </span>
-            {% endif %}
-
-=======
->>>>>>> 0bdb5a3 (updated the Classroom page and lesson selection, add lesson ID for lessons, redesign class room detail page)
             <span class="badge
               {% if lesson.status == 'approved' %} bg-success
               {% elif lesson.status == 'pending' %} bg-warning text-dark

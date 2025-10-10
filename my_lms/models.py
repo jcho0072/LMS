@@ -252,9 +252,8 @@ class Classroom(db.Model):
     instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     name = db.Column(db.String(120))    
 
-    start_date = db.Column(db.Date, nullable=False)
-    end_date = db.Column(db.DateTime, nullable=False)
-
+    start_date = db.Column(db.DateTime)
+    end_date   = db.Column(db.DateTime)
 
     duration_weeks = db.Column(db.Integer, nullable=False)
 
