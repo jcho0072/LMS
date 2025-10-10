@@ -1057,6 +1057,35 @@ def register_routes(app):
         flash(f'Course "{course.title}" archived successfully!', 'success')
         return redirect(url_for('my_courses'))
     
+    @app.route('/instructor/courses/<int:course_id>/republish', methods=['POST'])
+    @login_required
+    def republish_course(course_id):
+        # gate
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        # must be your archived course
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status == 'archived'
+        ).first_or_404()
+
+        # ensure lessons are still OK to be visible
+        ok, bad = check_lesson_status_for_publish(course_id)
+        if not ok:
+            flash(f'Cannot republish. Lesson "{bad.title}" is {bad.status}.', 'danger')
+            return redirect(url_for('my_courses'))
+
+        course.status = 'approved'            # visible again
+        course.published_at = datetime.utcnow()
+        course.archived_at = None
+        db.session.commit()
+
+        flash(f'Course "{course.title}" republished successfully!', 'success')
+        return redirect(url_for('my_courses'))
+
     
     @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
     @login_required
