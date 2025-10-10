@@ -13,7 +13,6 @@
         <li class="breadcrumb-item active" aria-current="page">{{ classroom.name }}</li>
       </ol>
     </nav>
-
     <a href="{{ url_for('instructor_list_classrooms') }}" class="btn btn-outline-secondary rounded-pill">Back to My Classrooms</a>
   </div>
 
@@ -64,7 +63,7 @@
         </div>
       </div>
 
-      <!-- Course (full-width Save button) -->
+      <!-- Course -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
         <div class="card-header bg-white border-0 rounded-top-4" style="border-top:4px solid #0d6efd;">
           <h5 class="mb-0 fw-semibold text-dark">Course</h5>
@@ -82,8 +81,6 @@
               </select>
               <div class="form-text">Lessons available below come from the selected course.</div>
             </div>
-
-            <!-- Full-width pill, matching your Enroll button style -->
             <div class="d-grid">
               <button type="submit" class="btn btn-outline-primary rounded-pill">Save Course</button>
             </div>
@@ -91,8 +88,66 @@
         </div>
       </div>
 
-      <!-- Enrolled students (list) + full-width CTA -->
-      <div class="card shadow-sm border-0 rounded-4">
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="col-lg-6 col-xl-7">
+
+      <!-- Lessons -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white border-0 rounded-top-4 d-flex justify-content-between align-items-center"
+             style="border-top:4px solid #0d6efd;">
+          <h5 class="mb-0 fw-semibold text-dark">Lessons Included</h5>
+        </div>
+
+        <div class="card-body">
+
+          <!-- Add Lesson -->
+          <form class="mb-3" method="POST" action="{{ url_for('instructor_add_classroom_lesson', classroom_id=classroom.id) }}">
+            {% set selected_ids = selected_ids if selected_ids is defined else (classroom.lessons|map(attribute='lesson.id')|list) %}
+            <div class="input-group">
+              <select name="lesson_id" class="form-select" required>
+                <option value="" disabled selected>Select a lesson to add…</option>
+                {% for l in (allowed_lessons or []) if l.id not in (selected_ids or []) %}
+                  <option value="{{ l.id }}">({{ l.id }}) {{ l.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-outline-primary rounded-end-pill">Add Lesson</button>
+            </div>
+            {% if (allowed_lessons|length == 0) or ((allowed_lessons|map(attribute='id')|list)|length == (selected_ids|length)) %}
+              <div class="form-text text-muted">No more lessons available to add from this course.</div>
+            {% endif %}
+          </form>
+
+          <!-- Current lessons -->
+          {% set current_links = classroom.lessons | sort(attribute='lesson.title') %}
+          {% if current_links and current_links|length > 0 %}
+            <div class="list-group list-group-flush">
+              {% for cl in current_links %}
+                <div class="list-group-item d-flex justify-content-between align-items-center">
+                  <div class="me-2">
+                    <span class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm border bg-light me-2">
+                      <span class="fw-semibold text-dark">Lesson ID:</span>
+                      <span class="text-muted">{{ cl.lesson.lesson_uid or ('LES-' ~ '%06d'|format(cl.lesson.id)) }}</span>
+                    </span>
+                    <span>{{ cl.lesson.title }}</span>
+                  </div>
+                  <form method="POST"
+                        action="{{ url_for('instructor_remove_classroom_lesson', classroom_id=classroom.id, lesson_id=cl.lesson.id) }}"
+                        onsubmit="return confirm('Remove this lesson from the classroom?');">
+                    <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">Remove</button>
+                  </form>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="text-muted">No lessons yet. Use “Add Lesson” above.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Enrolled Students -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
         <div class="card-header bg-white border-0 rounded-top-4" style="border-top:4px solid #0d6efd;">
           <h5 class="mb-0 fw-semibold text-dark">Enrolled Students</h5>
         </div>
@@ -123,143 +178,19 @@
         </div>
       </div>
 
-    </div>
-
-    <!-- RIGHT COLUMN -->
-    <div class="col-lg-6 col-xl-7">
-
-      <!-- Lessons -->
+      <!-- Danger Zone: Delete classroom -->
       <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-header bg-white border-0 rounded-top-4 d-flex justify-content-between align-items-center"
-             style="border-top:4px solid #0d6efd;">
-          <h5 class="mb-0 fw-semibold text-dark">Lessons Included</h5>
-          <button class="btn btn-link p-0" data-bs-toggle="collapse" data-bs-target="#lessonPicker">Edit Selection</button>
-        </div>
-
-        <div class="card-body">
-          {% set current_links = classroom.lessons|sort(attribute='sort_order') %}
-          {% if current_links and current_links|length > 0 %}
-            <div class="list-group list-group-flush mb-3">
-              {% for cl in current_links %}
-                <div class="list-group-item d-flex justify-content-between align-items-center">
-                  <div class="me-2"><strong>#{{ cl.lesson.id }}</strong> — {{ cl.lesson.title }}</div>
-                  <form method="POST"
-                        action="{{ url_for('instructor_remove_classroom_lesson', classroom_id=classroom.id, lesson_id=cl.lesson.id) }}"
-                        onsubmit="return confirm('Remove this lesson from the classroom?');">
-                    <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">Remove</button>
-                  </form>
-                </div>
-              {% endfor %}
-            </div>
-          {% else %}
-            <div class="text-muted">No lessons yet. Click “Edit Selection”.</div>
-          {% endif %}
-
-          <!-- Picker -->
-          <div class="collapse" id="lessonPicker">
-            <form method="POST" action="{{ url_for('save_classroom_lessons', classroom_id=classroom.id) }}">
-              <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-                <input id="lessonFilter" type="text" class="form-control" placeholder="Filter by title or ID…" style="max-width:360px;">
-                <button type="button" id="selectAll" class="btn btn-outline-secondary btn-sm rounded-pill">Select all (filtered)</button>
-                <button type="button" id="clearAll" class="btn btn-outline-secondary btn-sm rounded-pill">Clear all</button>
-                <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
-              </div>
-
-              {% set lessons_source = lessons_source if lessons_source is defined else (allowed_lessons if allowed_lessons is defined else []) %}
-              {% set selected_ids = selected_ids if selected_ids is defined else (current_links|map(attribute='lesson.id')|list) %}
-
-              <div class="list-group" id="lessonList" role="group" aria-label="Course lessons">
-                {% if lessons_source and lessons_source|length > 0 %}
-                  {% for l in lessons_source %}
-                    <label class="list-group-item d-flex justify-content-between align-items-center"
-                           data-search="#{{ l.id }} {{ (l.title or '')|lower }}">
-                      <div class="form-check">
-                        <input class="form-check-input lesson-checkbox" type="checkbox" name="lesson_ids"
-                               value="{{ l.id }}" id="lesson-{{ l.id }}"
-                               {% if selected_ids and (l.id in selected_ids) %}checked{% endif %}>
-                        <span class="ms-2"><strong>#{{ l.id }}</strong> — {{ l.title }}</span>
-                      </div>
-                    </label>
-                  {% endfor %}
-                {% else %}
-                  <div class="p-3 text-muted">No lessons found for this course.</div>
-                {% endif %}
-              </div>
-
-              <div class="d-grid mt-3">
-                <button type="submit" class="btn btn-outline-primary rounded-pill">Save Selection</button>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <div class="card-footer bg-transparent border-0 d-flex justify-content-between">
+        <div class="card-body d-flex justify-content-between align-items-center">
           <form method="POST"
                 action="{{ url_for('instructor_delete_classroom', classroom_id=classroom.id) }}"
                 onsubmit="return confirm('Delete this classroom? This cannot be undone.');">
-            <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">Delete Classroom</button>
+            <button class="btn btn-outline-danger rounded-pill" type="submit">Delete Classroom</button>
           </form>
-          <a href="{{ url_for('instructor_list_classrooms') }}" class="btn btn-outline-secondary btn-sm rounded-pill">Back to My Classrooms</a>
+          <a href="{{ url_for('instructor_list_classrooms') }}" class="btn btn-outline-secondary rounded-pill">Back to My Classrooms</a>
         </div>
       </div>
 
     </div>
   </div>
 </div>
-
-<!-- Filter/select-all JS -->
-<script>
-(function () {
-  const listEl   = document.getElementById('lessonList');
-  const filterEl = document.getElementById('lessonFilter');
-  const selectAllBtn = document.getElementById('selectAll');
-  const clearAllBtn  = document.getElementById('clearAll');
-  const counterEl    = document.getElementById('counter');
-
-  function visibleItems(){
-    return Array.from(listEl?.querySelectorAll('.list-group-item') || [])
-      .filter(it => it.style.display !== 'none');
-  }
-
-  function applyFilter(){
-    const q = (filterEl?.value || '').trim().toLowerCase();
-    let visible = 0;
-    (listEl?.querySelectorAll('.list-group-item') || []).forEach(it => {
-      const hit = (it.dataset.search || '').includes(q);
-      it.style.display = hit ? '' : 'none';
-      if (hit) visible++;
-    });
-    updateCounter(visible);
-  }
-
-  function updateCounter(visibleCount){
-    if (!counterEl || !listEl) return;
-    const all = listEl.querySelectorAll('.list-group-item').length;
-    const shown = (visibleCount != null) ? visibleCount : visibleItems().length;
-    const checked = visibleItems().filter(it => it.querySelector('.lesson-checkbox')?.checked).length;
-    counterEl.textContent = `${shown}/${all} shown • ${checked} selected (shown)`;
-  }
-
-  filterEl?.addEventListener('input', applyFilter);
-
-  selectAllBtn?.addEventListener('click', () => {
-    visibleItems().forEach(it => {
-      const cb = it.querySelector('.lesson-checkbox');
-      if (cb) cb.checked = true;
-    });
-    updateCounter();
-  });
-
-  clearAllBtn?.addEventListener('click', () => {
-    (listEl?.querySelectorAll('.lesson-checkbox') || []).forEach(cb => cb.checked = false);
-    updateCounter();
-  });
-
-  listEl?.addEventListener('change', e => {
-    if (e.target.classList.contains('lesson-checkbox')) updateCounter();
-  });
-
-  if (listEl) updateCounter();
-})();
-</script>
 {% endblock %}

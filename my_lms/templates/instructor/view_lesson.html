@@ -26,13 +26,29 @@
     <!-- Lesson container -->
     <div class="card shadow-sm border-0 rounded-4 mb-4">
       <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+<<<<<<< HEAD
         <h4 class="card-title mb-0 fw-semibold text-dark">
           <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
           {{ lesson.title }}
         </h4>
+=======
+        <h4 class="card-title mb-0 fw-semibold text-dark">{{ lesson.title }}</h4>
+
+      <div class="mt-3">
+        <div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm border bg-light">
+          <span class="fw-semibold text-dark">Lesson ID:</span>
+          <span class="text-muted">{{ lesson.lesson_uid or ('LES-' ~ '%06d'|format(lesson.id)) }}</span>
+          <button class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0"
+                  id="copyLessonIdBtn"
+                  data-copy="{{ lesson.lesson_uid or lesson.id }}">
+            <i class="fas fa-copy me-1"></i> Copy
+          </button>
+        </div>
+>>>>>>> 0bdb5a3 (updated the Classroom page and lesson selection, add lesson ID for lessons, redesign class room detail page)
       </div>
 
       <div class="card-body">
+
         <!-- Lesson Description -->
         {% if lesson.description %}
         <div class="mb-4">
@@ -44,6 +60,7 @@
         <!-- Top meta + actions -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
           <div class="d-flex align-items-center flex-wrap gap-2">
+<<<<<<< HEAD
             <span class="badge bg-light text-dark border">ID: {{ lesson.id }}</span>
             <span class="badge bg-secondary">Order: {{ lesson.order }}</span>
 
@@ -53,6 +70,8 @@
               </span>
             {% endif %}
 
+=======
+>>>>>>> 0bdb5a3 (updated the Classroom page and lesson selection, add lesson ID for lessons, redesign class room detail page)
             <span class="badge
               {% if lesson.status == 'approved' %} bg-success
               {% elif lesson.status == 'pending' %} bg-warning text-dark
@@ -210,30 +229,6 @@
                       </span>
                     </div>
                   </div>
-                  {% if lesson.deadline %}
-                  <div class="col-md-6">
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                      <span class="text-muted"><strong>Deadline:</strong></span>
-                      <span class="text-dark">{{ lesson.deadline|kltime }}</span>
-                    </div>
-                  </div>
-                  <div class="col-md-6">
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                      <span class="text-muted"><strong>Time Remaining:</strong></span>
-                      {% if lesson.deadline < now %}
-                        <span class="badge bg-danger">Overdue</span>
-                      {% else %}
-                        {% set time_diff = lesson.deadline - now %}
-                        {% set days = time_diff.days %}
-                        {% set hours = time_diff.seconds // 3600 %}
-                        {% set minutes = (time_diff.seconds % 3600) // 60 %}
-                        <span class="badge bg-info">
-                          {% if days > 0 %}{{ days }}d {% endif %}{{ hours }}h {{ minutes }}m
-                        </span>
-                      {% endif %}
-                    </div>
-                  </div>
-                  {% endif %}
                 </div>
               </div>
             </div>
@@ -259,4 +254,15 @@
     </div>
   </div>
 </div>
+
+<!--  Copy button script -->
+<script>
+  document.getElementById('copyLessonIdBtn')?.addEventListener('click', (e) => {
+    const v = e.currentTarget.getAttribute('data-copy');
+    navigator.clipboard.writeText(v).then(() => {
+      e.currentTarget.textContent = 'Copied';
+      setTimeout(() => e.currentTarget.textContent = 'Copy', 1200);
+    });
+  });
+</script>
 {% endblock %}
