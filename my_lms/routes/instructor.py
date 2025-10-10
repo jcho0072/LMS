@@ -491,6 +491,43 @@ def register_routes(app):
         
         return render_template('instructor/quiz_question_form.html', lesson=lesson, question=question)
 
+    @app.route('/instructor/lessons/<int:lesson_id>/grades')
+    @login_required
+    def instructor_lesson_grades(lesson_id):
+        """
+        Show per-student quiz grades for this lesson.
+        (Frontend-first: keep simple; you can enrich later.)
+        """
+        # Gate: instructor & ownership
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+
+        # If no quiz, nothing to grade
+        if not lesson.quiz:
+            flash('This lesson has no quiz to grade.', 'warning')
+            return redirect(url_for('view_lesson', lesson_id=lesson.id))
+
+        # (Optional, lightweight) pull submissions joined with student
+        submissions = (
+            db.session.query(QuizSubmission, User)
+            .join(User, QuizSubmission.student_id == User.id)
+            .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+            .order_by(QuizSubmission.submitted_at.desc())
+            .all()
+        )
+
+        return render_template(
+            'instructor/view_student_grades.html',
+            lesson=lesson,
+            submissions=submissions
+        )
+
     @app.route('/instructor/questions/<int:question_id>/delete', methods=['POST'])
     @login_required
     def delete_quiz_question(question_id):
