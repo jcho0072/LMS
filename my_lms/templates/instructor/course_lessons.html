@@ -45,6 +45,7 @@
 
                   <div class="flex-grow-1">
                     <h6 class="mb-1 text-dark fw-semibold">
+                      <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
                       {{ lesson.title }}
                       {% if lesson.status %}
                         <span class="badge rounded-pill ms-2
@@ -60,6 +61,7 @@
                     </h6>
 
                     <div class="small text-muted">
+                      <span class="badge bg-light text-dark border me-1">ID: {{ lesson.id }}</span>
                       <span class="badge bg-light text-dark border me-1">Credits: {{ lesson.credits }}</span>
                       {% if lesson.order is not none %}
                         <span class="badge bg-light text-dark border me-1">Order: #{{ lesson.order }}</span>
@@ -125,6 +127,7 @@
 
                   <div class="flex-grow-1">
                     <h6 class="mb-1 text-dark fw-semibold">
+                      <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
                       {{ lesson.title }}
                       {% if lesson.lesson_type %}
                         <span class="badge bg-info rounded-pill ms-2">{{ lesson.lesson_type|title }}</span>
@@ -135,6 +138,7 @@
                     </h6>
 
                     <div class="small text-muted">
+                      <span class="badge bg-light text-dark border me-1">ID: {{ lesson.id }}</span>
                       <span class="badge bg-light text-dark border me-1">Credits: {{ lesson.credits }}</span>
                       {% if lesson.created_at %}
                         <span>Created: {{ lesson.created_at|kltime }}</span>

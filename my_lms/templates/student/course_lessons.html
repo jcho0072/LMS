@@ -118,6 +118,7 @@
                   <div class="flex-grow-1">
                     <h6 class="mb-1 fw-semibold text-dark">
                       <span class="badge bg-secondary me-2">#{{ loop.index }}</span>
+                      <span class="badge bg-light text-dark border me-2">ID: {{ lesson.id }}</span>
                       <span class="lesson-title">{{ lesson.title }}</span>
 
                       {% if not unlocked %}

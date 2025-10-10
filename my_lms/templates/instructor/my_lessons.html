@@ -28,7 +28,10 @@
         <div class="card h-100 shadow-sm border-0 rounded-4">
           <div class="card-header bg-white border-0">
             <div class="d-flex justify-content-between align-items-start">
-              <h5 class="mb-0 fw-semibold text-dark">{{ lesson.title }}</h5>
+              <h5 class="mb-0 fw-semibold text-dark">
+                <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
+                {{ lesson.title }}
+              </h5>
               <span class="badge 
                 {% if lesson.status == 'approved' %}bg-success
                 {% elif lesson.status == 'pending' %}bg-warning
@@ -38,6 +41,10 @@
             </div>
           </div>
           <div class="card-body">
+            <p class="text-muted small mb-2">
+              <i class="fas fa-hashtag me-1"></i>
+              <strong>Lesson ID:</strong> {{ lesson.id }}
+            </p>
             <p class="text-muted small mb-2">
               <i class="fas fa-calendar me-1"></i>
               Created: {{ lesson.created_at|kltime }}
