@@ -1,4 +1,4 @@
-from flask import render_template, redirect, url_for, flash, request
+from flask import  request, jsonify, abort, flash, redirect, url_for, render_template
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
@@ -130,6 +130,58 @@ def register_routes(app):
             return redirect(url_for('my_courses'))
         
         return render_template('instructor/create_course.html')
+    
+
+    @app.route("/instructor/courses/<int:course_id>", methods=["PUT"])
+    @login_required
+    def update_course_api(course_id):
+        # Only approved instructors/admins
+        if current_user.role not in ("admin", "instructor") or current_user.status != "approved":
+            abort(403)
+
+        course = Course.query.get_or_404(course_id)
+        if current_user.role == "instructor" and course.instructor_id != current_user.id:
+            abort(403)
+
+        data = request.get_json(silent=True) or {}
+
+        # Title / description always editable (per AC)
+        if "title" in data:
+            title = (data["title"] or "").strip()
+            if not title:
+                return jsonify({"error": "title must be non-empty"}), 400
+            course.title = title
+
+        if "description" in data:
+            # allow empty string to clear description
+            if data["description"] is not None and not isinstance(data["description"], str):
+                return jsonify({"error": "description must be a string or null"}), 400
+            course.description = data["description"]
+
+        # Status Published <-> Archived (maps to approved/archived)
+        if "status" in data:
+            s = str(data["status"]).strip().lower()
+            if s in {"published", "approved"}:
+                course.status = "approved"
+                course.published_at = datetime.utcnow()
+                course.archived_at = None
+            elif s in {"archived"}:
+                course.status = "archived"
+                course.archived_at = datetime.utcnow()
+            else:
+                return jsonify({"error": "status must be Published or Archived"}), 400
+
+        db.session.commit()
+        return jsonify({
+            "id": course.id,
+            "title": course.title,
+            "description": course.description,
+            "status": course.status,
+            "published_at": course.published_at.isoformat() if course.published_at else None,
+            "archived_at": course.archived_at.isoformat() if course.archived_at else None,
+            "updated_at": course.updated_at.isoformat() if getattr(course, "updated_at", None) else None,
+        }), 200
+
 
     @app.route('/instructor/courses/<int:course_id>')
     @login_required
@@ -342,6 +394,44 @@ def register_routes(app):
             return redirect(url_for('home'))
         
         return render_template('instructor/view_lesson.html', lesson=lesson, now=datetime.now(), is_preview=True)
+    
+    @app.route("/instructor/lessons/<int:lesson_id>/status", methods=["PATCH"])
+    @login_required
+    def update_lesson_status_api(lesson_id):
+        if current_user.role not in ("admin", "instructor") or current_user.status != "approved":
+            abort(403)
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        # Instructor can only edit their own lessons
+        if current_user.role == "instructor" and lesson.instructor_id != current_user.id:
+            abort(403)
+
+        data = request.get_json(silent=True) or {}
+        incoming = (data.get("status") or "").strip().lower()
+
+        if incoming in {"published", "approve", "approved"}:
+            lesson.status = "approved"
+            lesson.published_at = datetime.utcnow()
+            lesson.archived_at = None
+        elif incoming in {"archived", "archive"}:
+            lesson.status = "archived"
+            lesson.archived_at = datetime.utcnow()
+        elif incoming in {"pending", "rejected"}:
+            lesson.status = incoming
+            # leave timestamps as-is for history
+        else:
+            return jsonify({"error": "status must be one of: pending, approved/published, rejected, archived"}), 400
+
+        db.session.commit()
+        return jsonify({
+            "id": lesson.id,
+            "title": lesson.title,
+            "status": lesson.status,
+            "published_at": lesson.published_at.isoformat() if lesson.published_at else None,
+            "archived_at": lesson.archived_at.isoformat() if lesson.archived_at else None,
+            "updated_at": lesson.updated_at.isoformat() if getattr(lesson, "updated_at", None) else None,
+        }), 200
+
 
     @app.route('/instructor/lessons/<int:lesson_id>/quiz/preview')
     @login_required
