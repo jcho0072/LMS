@@ -58,14 +58,18 @@ class Course(db.Model):
     description = db.Column(db.Text)
     credits = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
-    status = db.Column(db.String(20), default='draft')  # draft | pending | approved | rejected | archived
+    updated_at = db.Column(db.DateTime, default=db.func.current_timestamp(),
+                           onupdate=db.func.current_timestamp())  # <-- add this
+    status = db.Column(db.String(20), default='draft')  # draft|pending|approved|rejected|archived
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     published_at = db.Column(db.DateTime)
     archived_at = db.Column(db.DateTime)
 
     instructor = db.relationship('User', backref=db.backref('courses_taught', lazy=True))
-    students = db.relationship('User', secondary='course_enrollments', backref=db.backref('courses_enrolled', lazy=True))
-    lessons = db.relationship('Lesson', secondary='course_lessons', backref=db.backref('courses', lazy=True))
+    students = db.relationship('User', secondary='course_enrollments',
+                               backref=db.backref('courses_enrolled', lazy=True))
+    lessons = db.relationship('Lesson', secondary='course_lessons',
+                              backref=db.backref('courses', lazy=True))
 
     def __repr__(self):
         return f"<Course {self.title} ({self.credits} credits)>"
@@ -119,7 +123,11 @@ class Lesson(db.Model):
     order = db.Column(db.Integer, default=0)
     deadline = db.Column(db.DateTime)  # OK to keep even if not shown in UI
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
-    status = db.Column(db.String(20), default='pending')  # pending | approved | rejected
+    updated_at = db.Column(db.DateTime, default=db.func.current_timestamp(),
+                           onupdate=db.func.current_timestamp())  # NEW: for UI/cache freshness
+    status = db.Column(db.String(20), default='pending')  # pending | approved | rejected | archived
+    published_at = db.Column(db.DateTime)   # NEW: set when status => approved
+    archived_at = db.Column(db.DateTime)    # NEW: set when status => archived
     original_version_id = db.Column(db.Integer, db.ForeignKey('lessons.id'))
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
