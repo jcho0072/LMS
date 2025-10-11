@@ -2,7 +2,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
-from sqlalchemy import CheckConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint
 from datetime import datetime
 import secrets, string  # <-- for classroom code generation
 
@@ -304,3 +304,66 @@ class ClassroomEnrollment(db.Model):
     active = db.Column(db.Boolean, nullable=False, server_default=db.text("TRUE"))
     classroom = db.relationship("Classroom", back_populates="enrollments")
     student = db.relationship("User")
+
+
+class Rubric(db.Model):
+    __tablename__ = "rubrics"
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), nullable=False, unique=True)
+    title = db.Column(db.String(200), nullable=False, default="Default Rubric")
+    created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
+    updated_at = db.Column(db.DateTime, default=db.func.current_timestamp(),
+                           onupdate=db.func.current_timestamp())
+    # relationship
+    criteria = db.relationship("RubricCriterion", backref="rubric",
+                               cascade="all, delete-orphan", lazy=True, order_by="RubricCriterion.order")
+
+class RubricCriterion(db.Model):
+    __tablename__ = "rubric_criteria"
+    id = db.Column(db.Integer, primary_key=True)
+    rubric_id = db.Column(db.Integer, db.ForeignKey("rubrics.id"), nullable=False)
+    description = db.Column(db.String(500), nullable=False)
+    max_points = db.Column(db.Integer, nullable=False)
+    order = db.Column(db.Integer, nullable=False, default=0)
+    __table_args__ = (
+        CheckConstraint("max_points >= 0", name="ck_criterion_max_points_nonneg"),
+    )
+
+class Submission(db.Model):
+    __tablename__ = "submissions"
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), nullable=False, index=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    content_url = db.Column(db.String(500))     # file upload, or
+    content_text = db.Column(db.Text)           # text answer
+    status = db.Column(db.String(20), nullable=False, default="submitted")  # submitted | graded
+    submitted_at = db.Column(db.DateTime, default=db.func.current_timestamp(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("lesson_id", "student_id", name="uq_submission_lesson_student"),
+    )
+
+
+class Grade(db.Model):
+    __tablename__ = "grades"
+    id = db.Column(db.Integer, primary_key=True)
+    submission_id = db.Column(db.Integer, db.ForeignKey("submissions.id"), nullable=False, unique=True)
+    total_points = db.Column(db.Integer, nullable=False, default=0)
+    max_points = db.Column(db.Integer, nullable=False, default=0)
+    percent = db.Column(db.Float, nullable=False, default=0.0)
+    passed = db.Column(db.Boolean, nullable=False, default=False)
+    feedback = db.Column(db.Text)
+    graded_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)  # instructor id
+    graded_at = db.Column(db.DateTime, default=db.func.current_timestamp(), nullable=False)
+    # relationship
+    items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
+
+class GradeItem(db.Model):
+    __tablename__ = "grade_items"
+    id = db.Column(db.Integer, primary_key=True)
+    grade_id = db.Column(db.Integer, db.ForeignKey("grades.id"), nullable=False, index=True)
+    criterion_id = db.Column(db.Integer, db.ForeignKey("rubric_criteria.id"), nullable=False)
+    points = db.Column(db.Integer, nullable=False)
+    comment = db.Column(db.String(500))
+    __table_args__ = (
+        CheckConstraint("points >= 0", name="ck_gradeitem_points_nonneg"),
+    )
