@@ -1,128 +1,72 @@
 {% extends "base.html" %}
-{% block title %}Create Classroom - Instructor Dashboard{% endblock %}
+{% block title %}Enroll Students - Instructor Dashboard{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
     <div class="card shadow-sm border-0 rounded-4">
       <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-        <h4 class="card-title mb-0 fw-semibold text-dark">Create New Classroom</h4>
+        <h4 class="card-title mb-0 fw-semibold text-dark">Enroll Students in {{ classroom.name }}</h4>
       </div>
 
       <div class="card-body">
-        <!-- Status / validation banner -->
-        <div id="formAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+        <form id="enrollForm"
+              method="POST"
+              action="{{ url_for('instructor_enroll_students', classroom_id=classroom.id) }}"
+              novalidate>
 
-        <!-- Create Classroom Form -->
-        <form id="classroomForm" method="POST" action="{{ url_for('classroom_create') }}" novalidate>
-
-          <!-- Course (required) -->
-          <div class="mb-3">
-            <label for="course_id" class="form-label">Course *</label>
-            {% if courses and courses|length > 0 %}
-              <select id="course_id" name="course_id" class="form-select rounded-pill" required>
-                <option value="" selected disabled>Select a course</option>
-                {% for c in courses %}
-                  <option value="{{ c.id }}">{{ c.title }}</option>
-                {% endfor %}
-              </select>
-            {% else %}
-              <select id="course_id" name="course_id" class="form-select rounded-pill" required disabled>
-                <option selected disabled>No courses found</option>
-              </select>
-            {% endif %}
-            <div class="invalid-feedback">Please select a course.</div>
+          <!-- Toolbar -->
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <input id="studentFilter" class="form-control" type="search"
+                   placeholder="Search by name or email…" style="max-width: 360px;">
+            <button class="btn btn-outline-secondary btn-sm" type="button" id="selectAllShown">
+              Select all (filtered)
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" type="button" id="clearAll">
+              Clear all
+            </button>
+            <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
           </div>
 
-          <!-- Classroom Name -->
-          <div class="mb-3">
-            <label for="name" class="form-label">Classroom Name *</label>
-            <input type="text"
-                   class="form-control rounded-pill"
-                   id="name" name="name"
-                   placeholder="e.g., CS101-2025-T1-A"
-                   required minlength="3" maxlength="64"
-                   autocomplete="off">
-            <div class="form-text">Use a stable identifier (3–64 characters).</div>
-            <div class="invalid-feedback">Classroom name is required.</div>
-          </div>
+          {% set enrolled_ids = enrollments | map(attribute='student_id') | list %}
+          {# Pre-filter: only show students NOT already enrolled #}
+          {% set available_students = (students | rejectattr('id', 'in', enrolled_ids) | list) %}
 
-          <!-- Start Date -->
-          <div class="mb-3">
-            <label for="start_date" class="form-label">Start Date *</label>
-            <input type="date" class="form-control rounded-pill" id="start_date" name="start_date" required>
-            <div class="invalid-feedback">Start date is required.</div>
-          </div>
-
-          <!-- Duration (weeks) + computed end date preview -->
-          <div class="mb-4">
-            <label for="duration_weeks" class="form-label">Duration (weeks) *</label>
-            <input type="number"
-                   class="form-control rounded-pill"
-                   id="duration_weeks" name="duration_weeks"
-                   min="1" max="52" inputmode="numeric" pattern="[0-9]*" required>
-            <div class="form-text">
-              Ends on: <span id="endDatePreview" class="fw-semibold">—</span>
-            </div>
-            <div class="invalid-feedback">Enter a valid duration (1–52 weeks).</div>
-          </div>
-
-          <!-- Enroll Students (checkbox list like enroll page) -->
-          <div class="mb-2">
-            <label class="form-label">Enroll Students</label>
-
-            <!-- Toolbar -->
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-              <input id="studentFilter" class="form-control" type="search"
-                     placeholder="Search by name or email…" style="max-width: 360px;">
-              <button class="btn btn-outline-secondary btn-sm" type="button" id="selectAllShown">
-                Select all (filtered)
-              </button>
-              <button class="btn btn-outline-secondary btn-sm" type="button" id="clearAll">
-                Clear all
-              </button>
-              <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
-            </div>
-
-            <!-- List -->
-            <div class="border rounded" id="studentList" role="group" aria-label="Students">
-              {% if students and students|length > 0 %}
-                <div class="list-group list-group-flush">
-                  {% for s in students %}
-                    {% set full = ((s.first_name or '') ~ ' ' ~ (s.last_name or '')).strip() %}
-                    <label class="list-group-item d-flex align-items-center justify-content-between"
-                           data-search="{{ (full ~ ' ' ~ (s.email or ''))|lower }}">
-                      <div class="d-flex align-items-center">
-                        <input class="form-check-input me-3 student-checkbox"
-                               type="checkbox"
-                               name="student_ids"
-                               value="{{ s.id }}">
-                        <div>
-                          <div class="fw-semibold">
-                            {{ full if full else 'Unnamed' }}
-                            <span class="text-muted">(#{{ s.id }})</span>
-                          </div>
-                          {% if s.email %}<div class="small text-muted">{{ s.email }}</div>{% endif %}
+          <!-- List -->
+          <div class="border rounded" id="studentList" role="group" aria-label="Students">
+            {% if available_students and available_students|length > 0 %}
+              <div class="list-group list-group-flush">
+                {% for s in available_students %}
+                  <label class="list-group-item d-flex align-items-center justify-content-between"
+                         data-search="{{ (s.first_name ~ ' ' ~ s.last_name ~ ' ' ~ s.email)|lower }}">
+                    <div class="d-flex align-items-center">
+                      <input class="form-check-input me-3 student-checkbox"
+                             type="checkbox"
+                             name="student_ids"
+                             value="{{ s.id }}">
+                      <div>
+                        <div class="fw-semibold">
+                          {{ s.first_name }} {{ s.last_name }}
+                          <span class="text-muted">(#{{ s.id }})</span>
                         </div>
+                        <div class="small text-muted">{{ s.email }}</div>
                       </div>
-                    </label>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <div class="p-3 text-muted">No approved students available to enroll.</div>
-              {% endif %}
-            </div>
-
-            <div class="form-text mt-2">You can add students now, or skip and enroll later.</div>
+                    </div>
+                  </label>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="p-3 text-muted">Everyone is already enrolled, or there are no approved students to show.</div>
+            {% endif %}
           </div>
 
           <!-- Actions -->
           <div class="d-grid gap-2 d-md-flex mt-4">
-            <button type="submit" class="btn btn-outline-primary rounded-pill shadow text-dark">
-              Create Classroom
+            <button type="submit" class="btn btn-primary rounded-pill shadow">
+              Save Enrollments
             </button>
-            <a href="{{ url_for('instructor_dashboard') }}"
-               class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            <a href="{{ url_for('instructor_view_classroom', classroom_id=classroom.id) }}"
+               class="btn btn-outline-secondary rounded-pill shadow">
               Cancel
             </a>
           </div>
@@ -135,99 +79,63 @@
     </div>
   </div>
 </div>
-{% endblock content %}
+{% endblock %}
 
 {% block scripts %}
 <script>
-(function () {
-  const form       = document.getElementById('classroomForm');
-  const startEl    = document.getElementById('start_date');
-  const weeksEl    = document.getElementById('duration_weeks');
-  const endPreview = document.getElementById('endDatePreview');
-  const alertBox   = document.getElementById('formAlert');
+  (function () {
+    const listEl   = document.getElementById('studentList');
+    const filterEl = document.getElementById('studentFilter');
+    const selectAllBtn = document.getElementById('selectAllShown');
+    const clearAllBtn  = document.getElementById('clearAll');
+    const counterEl    = document.getElementById('counter');
 
-  function recomputeEndDate() {
-    const start = startEl.value;
-    const w = parseInt(weeksEl.value, 10);
-    if (!start || !Number.isInteger(w) || w < 1) {
-      endPreview.textContent = '—';
-      return;
+    function visibleItems() {
+      return Array.from(listEl.querySelectorAll('.list-group-item'))
+                  .filter(it => it.style.display !== 'none');
     }
-    const d = new Date(start + 'T00:00:00');
-    d.setDate(d.getDate() + (w * 7));
-    endPreview.textContent = d.toISOString().slice(0,10);
-  }
-  startEl?.addEventListener('change', recomputeEndDate);
-  weeksEl?.addEventListener('input', recomputeEndDate);
 
-  form.addEventListener('submit', function (e) {
-    if (!form.checkValidity()) {
-      e.preventDefault();
-      e.stopPropagation();
-      form.classList.add('was-validated');
-      alertBox.className = 'alert alert-danger';
-      alertBox.textContent = 'Please fix the highlighted fields.';
+    function applyFilter() {
+      const q = (filterEl?.value || '').trim().toLowerCase();
+      let shown = 0;
+      Array.from(listEl.querySelectorAll('.list-group-item')).forEach(it => {
+        const hit = (it.dataset.search || '').includes(q);
+        it.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      updateCounter(shown);
     }
-  }, false);
-})();
-</script>
 
-<script>
-(function () {
-  // Checkbox list behavior (same pattern as enroll page)
-  const listEl   = document.getElementById('studentList');
-  const filterEl = document.getElementById('studentFilter');
-  const selectAllBtn = document.getElementById('selectAllShown');
-  const clearAllBtn  = document.getElementById('clearAll');
-  const counterEl    = document.getElementById('counter');
+    function updateCounter(shownCount) {
+      const total   = listEl.querySelectorAll('.list-group-item').length;
+      const shown   = shownCount ?? visibleItems().length;
+      const checked = visibleItems()
+                        .map(it => it.querySelector('.student-checkbox'))
+                        .filter(cb => cb && cb.checked).length;
+      if (counterEl) counterEl.textContent = `${shown}/${total} shown • ${checked} selected (shown)`;
+    }
 
-  function visibleItems() {
-    return Array.from(listEl?.querySelectorAll('.list-group-item') || [])
-                .filter(it => it.style.display !== 'none');
-  }
+    filterEl?.addEventListener('input', applyFilter);
 
-  function applyFilter() {
-    const q = (filterEl?.value || '').trim().toLowerCase();
-    let shown = 0;
-    (listEl?.querySelectorAll('.list-group-item') || []).forEach(it => {
-      const hit = (it.dataset.search || '').includes(q);
-      it.style.display = hit ? '' : 'none';
-      if (hit) shown++;
+    selectAllBtn?.addEventListener('click', () => {
+      visibleItems().forEach(it => {
+        const cb = it.querySelector('.student-checkbox');
+        if (cb) cb.checked = true;
+      });
+      updateCounter();
     });
-    updateCounter(shown);
-  }
 
-  function updateCounter(shownCount) {
-    if (!listEl || !counterEl) return;
-    const total = listEl.querySelectorAll('.list-group-item').length;
-    const shown = (shownCount != null) ? shownCount : visibleItems().length;
-    const checked = visibleItems()
-      .map(it => it.querySelector('.student-checkbox'))
-      .filter(cb => cb && cb.checked).length;
-    counterEl.textContent = `${shown}/${total} shown • ${checked} selected (shown)`;
-  }
-
-  filterEl?.addEventListener('input', applyFilter);
-
-  selectAllBtn?.addEventListener('click', () => {
-    visibleItems().forEach(it => {
-      const cb = it.querySelector('.student-checkbox');
-      if (cb) cb.checked = true;
+    clearAllBtn?.addEventListener('click', () => {
+      Array.from(listEl.querySelectorAll('.student-checkbox')).forEach(cb => cb.checked = false);
+      updateCounter();
     });
-    updateCounter();
-  });
 
-  clearAllBtn?.addEventListener('click', () => {
-    (listEl?.querySelectorAll('.student-checkbox') || []).forEach(cb => cb.checked = false);
-    updateCounter();
-  });
+    listEl?.addEventListener('change', e => {
+      if (e.target.classList.contains('student-checkbox')) updateCounter();
+    });
 
-  listEl?.addEventListener('change', e => {
-    if (e.target.classList.contains('student-checkbox')) updateCounter();
-  });
-
-  // init
-  if (listEl) updateCounter();
-})();
+    // init
+    if (listEl) updateCounter();
+  })();
 </script>
-{% endblock scripts %}
+{% endblock %}

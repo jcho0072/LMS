@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Grades – {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-10">
+
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
+        <li class="breadcrumb-item active">Grades</li>
+      </ol>
+    </nav>
+
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center" style="border-top:4px solid #0d6efd;">
+        <h5 class="mb-0 fw-semibold text-dark">Grades – {{ lesson.quiz.title }}</h5>
+        <span class="badge bg-info text-dark rounded-pill">{{ submissions|length }} submissions</span>
+      </div>
+
+      <div class="card-body p-0">
+        {% if submissions|length == 0 %}
+          <div class="p-4 text-muted">No submissions yet.</div>
+        {% else %}
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Student</th>
+                  <th class="text-nowrap">Submitted At</th>
+                  <th class="text-center">Score</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for sub, stu in submissions %}
+                  <tr>
+                    <td>{{ stu.first_name }} {{ stu.last_name }} <span class="text-muted">#{{ stu.id }}</span></td>
+                    <td class="text-nowrap">{{ sub.submitted_at|kltime if sub.submitted_at else '—' }}</td>
+                    <td class="text-center">{{ sub.score if sub.score is not none else '—' }}</td>
+                    <td class="text-end">
+                      <a href="#" class="btn btn-sm btn-outline-primary rounded-pill">
+                        Review / Grade
+                      </a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4 mt-3">
+      <div class="card-body text-center">
+        <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
+           class="btn btn-outline-secondary rounded-pill shadow">
+          <i class="fas fa-arrow-left me-1"></i> Back to Lesson
+        </a>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

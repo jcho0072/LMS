@@ -163,11 +163,16 @@
                      class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                     Manage Lessons
                   </a>
-                  <form method="POST" action="{{ url_for('archive_course', course_id=course.id) }}" class="d-inline">
-                    <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark w-100">
-                      Archive Course
-                    </button>
-                  </form>
+                <form method="POST"
+                      action="{{ url_for('archive_course', course_id=course.id) }}"
+                      class="d-inline"
+                      onsubmit="return confirm('Archive this course?');">
+                  {{ csrf_token() if csrf_token is defined }}
+                  <button type="submit"
+                          class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark w-100">
+                    Archive Course
+                  </button>
+                </form>
                 </div>
               </div>
             </div>
@@ -230,6 +235,15 @@
                      class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                     View Lessons
                   </a>
+                  <form method="POST"
+                        action="{{ url_for('republish_course', course_id=course.id) }}"
+                        class="d-inline"
+                        onsubmit="return confirm('Republish this course? It will appear under Published Courses.');">
+                    {{ csrf_token() if csrf_token is defined }}
+                    <button type="submit" class="btn btn-outline-success btn-sm rounded-pill shadow text-dark w-100">
+                      Republish Course
+                    </button>
+                  </form>
                 </div>
               </div>
             </div>

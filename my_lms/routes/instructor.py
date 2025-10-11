@@ -491,6 +491,43 @@ def register_routes(app):
         
         return render_template('instructor/quiz_question_form.html', lesson=lesson, question=question)
 
+    @app.route('/instructor/lessons/<int:lesson_id>/grades')
+    @login_required
+    def instructor_lesson_grades(lesson_id):
+        """
+        Show per-student quiz grades for this lesson.
+        (Frontend-first: keep simple; you can enrich later.)
+        """
+        # Gate: instructor & ownership
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+
+        # If no quiz, nothing to grade
+        if not lesson.quiz:
+            flash('This lesson has no quiz to grade.', 'warning')
+            return redirect(url_for('view_lesson', lesson_id=lesson.id))
+
+        # (Optional, lightweight) pull submissions joined with student
+        submissions = (
+            db.session.query(QuizSubmission, User)
+            .join(User, QuizSubmission.student_id == User.id)
+            .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+            .order_by(QuizSubmission.submitted_at.desc())
+            .all()
+        )
+
+        return render_template(
+            'instructor/view_student_grades.html',
+            lesson=lesson,
+            submissions=submissions
+        )
+
     @app.route('/instructor/questions/<int:question_id>/delete', methods=['POST'])
     @login_required
     def delete_quiz_question(question_id):
@@ -1057,6 +1094,35 @@ def register_routes(app):
         flash(f'Course "{course.title}" archived successfully!', 'success')
         return redirect(url_for('my_courses'))
     
+    @app.route('/instructor/courses/<int:course_id>/republish', methods=['POST'])
+    @login_required
+    def republish_course(course_id):
+        # gate
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        # must be your archived course
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status == 'archived'
+        ).first_or_404()
+
+        # ensure lessons are still OK to be visible
+        ok, bad = check_lesson_status_for_publish(course_id)
+        if not ok:
+            flash(f'Cannot republish. Lesson "{bad.title}" is {bad.status}.', 'danger')
+            return redirect(url_for('my_courses'))
+
+        course.status = 'approved'            # visible again
+        course.published_at = datetime.utcnow()
+        course.archived_at = None
+        db.session.commit()
+
+        flash(f'Course "{course.title}" republished successfully!', 'success')
+        return redirect(url_for('my_courses'))
+
     
     @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
     @login_required

@@ -15,7 +15,6 @@
       </ol>
     </nav>
 
-    <!-- Preview mode warning -->
     {% if is_preview and lesson.status == 'pending' %}
     <div class="alert alert-warning rounded-4 shadow-sm">
       <i class="fas fa-eye me-1"></i>
@@ -26,13 +25,23 @@
     <!-- Lesson container -->
     <div class="card shadow-sm border-0 rounded-4 mb-4">
       <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-        <h4 class="card-title mb-0 fw-semibold text-dark">
-          <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
-          {{ lesson.title }}
-        </h4>
+        <h4 class="card-title mb-0 fw-semibold text-dark">{{ lesson.title }}</h4>
+
+        <div class="mt-3">
+          <div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm border bg-light">
+            <span class="fw-semibold text-dark">Lesson ID:</span>
+            <span class="text-muted">{{ lesson.lesson_uid or ('LES-' ~ '%06d'|format(lesson.id)) }}</span>
+            <button class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0"
+                    id="copyLessonIdBtn"
+                    data-copy="{{ lesson.lesson_uid or lesson.id }}">
+              <i class="fas fa-copy me-1"></i> Copy
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="card-body">
+
         <!-- Lesson Description -->
         {% if lesson.description %}
         <div class="mb-4">
@@ -43,16 +52,9 @@
 
         <!-- Top meta + actions -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            <span class="badge bg-light text-dark border">ID: {{ lesson.id }}</span>
-            <span class="badge bg-secondary">Order: {{ lesson.order }}</span>
 
-            {% if lesson.deadline %}
-              <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning text-dark{% endif %}">
-                Deadline: {{ lesson.deadline|kltime }}
-              </span>
-            {% endif %}
-
+          <!-- left: status + meta -->
+          <div class="d-flex align-items-center gap-2">
             <span class="badge
               {% if lesson.status == 'approved' %} bg-success
               {% elif lesson.status == 'pending' %} bg-warning text-dark
@@ -61,18 +63,31 @@
             </span>
           </div>
 
-          <div class="d-flex gap-2">
+            <div class="d-flex align-items-center gap-2">
+              {% if lesson.quiz %}
+                <a href="{{ url_for('instructor_lesson_grades', lesson_id=lesson.id) }}"
+                  class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-chart-bar me-1"></i> View Grades
+                </a>
+              {% endif %}
+
             <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}"
-               class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">Edit</a>
+              class="btn btn-outline-primary btn-sm rounded-pill shadow-sm d-inline-flex align-items-center px-3">
+              <i class="fas fa-edit me-2"></i> Edit
+            </a>
+
             <form method="POST" action="{{ url_for('delete_lesson_standalone', lesson_id=lesson.id) }}" class="m-0">
               <button type="submit"
-                      class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
+                      class="btn btn-outline-danger btn-sm rounded-pill shadow-sm d-inline-flex align-items-center px-3"
                       onclick="return confirm('Delete this lesson?')">
-                Delete
+                <i class="fas fa-trash-alt me-2"></i> Delete
               </button>
             </form>
           </div>
         </div>
+
+        <hr class="my-3">
+
 
         <!-- Text Content -->
         {% if lesson.content %}
@@ -116,7 +131,7 @@
         {% if lesson.file_path %}
         <div class="mb-4">
           <h5 class="fw-semibold text-dark">Downloadable File</h5>
-          <div class="card shadow-sm border-0 rounded-4">
+        <div class="card shadow-sm border-0 rounded-4">
             <div class="card-body text-center">
               {% set file_extension = lesson.file_path.split('.')[-1].lower() %}
               {% if file_extension in ['pdf'] %}
@@ -145,20 +160,73 @@
         <div class="mb-4">
           <h5 class="fw-semibold text-dark">Quiz</h5>
           <div class="card shadow-sm border-0 rounded-4">
-            <div class="card-header bg-white border-0">
+            <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
               <h6 class="card-title mb-0 fw-semibold text-dark">{{ lesson.quiz.title }}</h6>
+              <a href="{{ url_for('preview_quiz', lesson_id=lesson.id) }}"
+                 class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                <i class="fas fa-eye me-1"></i> Preview Quiz
+              </a>
             </div>
             <div class="card-body">
               {% if lesson.quiz.description %}
                 <p class="text-muted">{{ lesson.quiz.description }}</p>
               {% endif %}
-              <p class="mb-3"><strong>{{ lesson.quiz.questions|length }} questions</strong></p>
-              <div class="d-flex gap-2">
-                <a href="{{ url_for('preview_quiz', lesson_id=lesson.id) }}"
-                   class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
-                  <i class="fas fa-eye me-1"></i> Preview Quiz
-                </a>
-              </div>
+              <p class="mb-0"><strong>{{ lesson.quiz.questions|length }} questions</strong></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Submissions / Students → Review & Grade -->
+        <div class="card shadow-sm border-0 rounded-4 mb-4">
+          <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold text-dark">Submissions / Students</h5>
+            <small class="text-muted">Grade per student for this lesson</small>
+          </div>
+          <div class="card-body p-0">
+            <div class="list-group list-group-flush">
+              {# Prefer real submissions; otherwise fall back to enrollments if provided #}
+              {% set rows = (submissions if submissions is defined and submissions else enrollments) or [] %}
+              {% if rows|length == 0 %}
+                <div class="p-3 text-muted">No students or submissions yet.</div>
+              {% else %}
+                {% for row in rows %}
+                  {% set stu   = row.student if row.student is defined else (row[1] if row is sequence and row|length>1 else None) %}
+                  {% set sid   = (stu.id if stu else row.student_id if row.student_id is defined else None) %}
+                  {% set sname = (stu.first_name ~ ' ' ~ stu.last_name) if stu else (row.student_name if row.student_name is defined else 'Student') %}
+                  {% set status = row.status if row.status is defined else ('Submitted' if row.submitted_at is defined else 'Not submitted') %}
+                  {% set submitted_at = row.submitted_at if row.submitted_at is defined else None %}
+
+                  <div class="list-group-item d-flex justify-content-between align-items-center">
+                    <div class="me-3">
+                      <div class="fw-semibold">
+                        {{ sname }} {% if sid %}<span class="text-muted">(#{{ sid }})</span>{% endif %}
+                      </div>
+                      <div class="small text-muted">
+                        {{ status }}{% if submitted_at %} • {{ submitted_at|kltime }}{% endif %}
+                      </div>
+                    </div>
+
+                    {# Wire your grading route when ready:
+                       action="{{ url_for('instructor_review_submission',
+                           course_id=course.id, lesson_id=lesson.id, student_id=sid,
+                           submission_id=row.id if row.id is defined else None) }}"
+                       Using empty action to avoid BuildError while backend isn't wired.
+                    #}
+                    <form method="GET" action="">
+                      <input type="hidden" name="course_id"  value="{{ course.id if course else '' }}">
+                      <input type="hidden" name="lesson_id"  value="{{ lesson.id }}">
+                      <input type="hidden" name="student_id" value="{{ sid }}">
+                      {% if row.id is defined %}
+                        <input type="hidden" name="submission_id" value="{{ row.id }}">
+                      {% endif %}
+                      <button type="submit"
+                              class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow">
+                        Review answers / Grade
+                      </button>
+                    </form>
+                  </div>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
         </div>
@@ -210,37 +278,14 @@
                       </span>
                     </div>
                   </div>
-                  {% if lesson.deadline %}
-                  <div class="col-md-6">
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                      <span class="text-muted"><strong>Deadline:</strong></span>
-                      <span class="text-dark">{{ lesson.deadline|kltime }}</span>
-                    </div>
-                  </div>
-                  <div class="col-md-6">
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                      <span class="text-muted"><strong>Time Remaining:</strong></span>
-                      {% if lesson.deadline < now %}
-                        <span class="badge bg-danger">Overdue</span>
-                      {% else %}
-                        {% set time_diff = lesson.deadline - now %}
-                        {% set days = time_diff.days %}
-                        {% set hours = time_diff.seconds // 3600 %}
-                        {% set minutes = (time_diff.seconds % 3600) // 60 %}
-                        <span class="badge bg-info">
-                          {% if days > 0 %}{{ days }}d {% endif %}{{ hours }}h {{ minutes }}m
-                        </span>
-                      {% endif %}
-                    </div>
-                  </div>
-                  {% endif %}
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
+
+      </div><!-- /card-body -->
+    </div><!-- /card -->
 
     <!-- Bottom actions -->
     <div class="card shadow-sm border-0 rounded-4">
@@ -257,6 +302,18 @@
         </div>
       </div>
     </div>
+
   </div>
 </div>
+
+<!--  Copy button script -->
+<script>
+  document.getElementById('copyLessonIdBtn')?.addEventListener('click', (e) => {
+    const v = e.currentTarget.getAttribute('data-copy');
+    navigator.clipboard.writeText(v).then(() => {
+      e.currentTarget.textContent = 'Copied';
+      setTimeout(() => e.currentTarget.textContent = 'Copy', 1200);
+    });
+  });
+</script>
 {% endblock %}
