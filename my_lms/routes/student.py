@@ -739,20 +739,6 @@ def register_routes(app):
             } for gi, rc in rows]
         }), 200
     
-    def progress_for_course(student_id, course_id):
-        lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
-                    .filter(CourseLesson.course_id == course_id).all()]
-        if not lesson_ids:
-            return {"completed": 0, "total": 0, "percent": 0.0}
-
-        graded_count = (db.session.query(Submission.id)
-                        .join(Grade, Grade.submission_id == Submission.id)
-                        .filter(Submission.student_id == student_id,
-                                Submission.lesson_id.in_(lesson_ids))
-                        .count())
-
-        total = len(lesson_ids)
-        pct = (graded_count / total) * 100 if total else 0.0
-        return {"completed": graded_count, "total": total, "percent": pct}
+   
 
 

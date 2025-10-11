@@ -1,5 +1,6 @@
 from __future__ import annotations
 from sqlalchemy import func, distinct
+from sqlalchemy.orm import aliased
 from models import (
     db,
     Course,
@@ -12,7 +13,7 @@ from models import (
     Grade, 
 )
 
-PASS_THRESHOLD = 50.0  # hurdle
+
 
 # -------------------------
 # Lesson sets / ordering
@@ -43,45 +44,38 @@ def quiz_lessons_in_course(course_id: int) -> list[Lesson]:
 # -------------------------
 # Completion primitives
 # -------------------------
-def best_quiz_score(course_id: int, student_id: int, lesson_id: int) -> float | None:
-    """Best submission score (%) for a given quiz lesson."""
-    val = (
-        db.session.query(func.max(QuizSubmission.score))
-        .filter_by(course_id=course_id, student_id=student_id, lesson_id=lesson_id)
+
+def _passed_manually(student_id: int, lesson_id: int) -> bool:
+    """True iff there exists a manual Grade for this student's Submission on the lesson and it has passed=True."""
+    Sub = aliased(Submission)
+    Gr  = aliased(Grade)
+    passed = (
+        db.session.query(Gr.passed)
+        .join(Sub, Gr.submission_id == Sub.id)
+        .filter(Sub.student_id == student_id, Sub.lesson_id == lesson_id)
         .scalar()
     )
-    return float(val) if val is not None else None
+    return bool(passed)
 
-def is_nonquiz_completed(course_id: int, student_id: int, lesson_id: int) -> bool:
-    """Non-quiz lesson: completed when a LessonCompletion row exists."""
-    return (
-        LessonCompletion.query.filter_by(
-            course_id=course_id, student_id=student_id, lesson_id=lesson_id
-        ).first()
-        is not None
-    )
 
 def lesson_completed(course_id: int, student_id: int, lesson: Lesson) -> bool:
     """
-    Unified completion check per lesson:
-      - quiz: best score >= PASS_THRESHOLD
-      - non-quiz: LessonCompletion exists
+    Completion is defined by MANUAL grading only.
+    A lesson is completed iff there is a Grade and Grade.passed == True.
     """
-    if lesson.quiz:
-        best = best_quiz_score(course_id, student_id, lesson.id)
-        return (best is not None) and (best >= PASS_THRESHOLD)
-    return is_nonquiz_completed(course_id, student_id, lesson.id)
+    # lesson_id is enough; course_id not strictly needed but kept for signature compatibility
+    return _passed_manually(student_id, lesson.id)
 
 def is_lesson_unlocked(course_id: int, student_id: int, lesson: Lesson) -> bool:
     """
     Lesson #1 is unlocked.
-    Lesson N>1 unlocks only if lesson N-1 is completed (≥50 for quiz; completion row for non-quiz).
+    Lesson N>1 unlocks only if lesson N-1 is completed (i.e., passed via manual grade).
     """
     ordered = lessons_in_course(course_id)
     try:
         idx = next(i for i, l in enumerate(ordered) if l.id == lesson.id)
     except StopIteration:
-        return False  # lesson not in course
+        return False  # lesson not in this course
     if idx == 0:
         return True
     prev_lesson = ordered[idx - 1]
@@ -96,27 +90,6 @@ def course_completed(course_id: int, student_id: int) -> bool:
     if not ordered:
         return False
     return all(lesson_completed(course_id, student_id, l) for l in ordered)
-
-def progress_for_course(student_id: int, course_id: int) -> dict:
-    lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
-                  .filter(CourseLesson.course_id == course_id).all()]
-    if not lesson_ids:
-        return {"completed": 0, "total": 0, "percent": 0.0}
-
-    graded_passed = (
-        db.session.query(Submission.id)
-        .join(Grade, Grade.submission_id == Submission.id)
-        .filter(
-            Submission.student_id == student_id,
-            Submission.lesson_id.in_(lesson_ids),
-            Grade.passed.is_(True),
-        )
-        .count()
-    )
-
-    total = len(lesson_ids)
-    pct = (graded_passed / total) * 100 if total else 0.0
-    return {"completed": graded_passed, "total": total, "percent": pct}
 
 
 def course_progress_percent(course_id: int, student_id: int) -> int:
