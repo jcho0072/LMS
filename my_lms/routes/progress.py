@@ -2,11 +2,14 @@ from __future__ import annotations
 from sqlalchemy import func, distinct
 from models import (
     db,
+    Course,
+    CourseEnrollment,
     Lesson,
     CourseLesson,
     QuizSubmission,
-    CourseEnrollment,
     LessonCompletion,
+    Submission, 
+    Grade, 
 )
 
 PASS_THRESHOLD = 50.0  # hurdle
@@ -93,6 +96,28 @@ def course_completed(course_id: int, student_id: int) -> bool:
     if not ordered:
         return False
     return all(lesson_completed(course_id, student_id, l) for l in ordered)
+
+def progress_for_course(student_id: int, course_id: int) -> dict:
+    lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
+                  .filter(CourseLesson.course_id == course_id).all()]
+    if not lesson_ids:
+        return {"completed": 0, "total": 0, "percent": 0.0}
+
+    graded_passed = (
+        db.session.query(Submission.id)
+        .join(Grade, Grade.submission_id == Submission.id)
+        .filter(
+            Submission.student_id == student_id,
+            Submission.lesson_id.in_(lesson_ids),
+            Grade.passed.is_(True),
+        )
+        .count()
+    )
+
+    total = len(lesson_ids)
+    pct = (graded_passed / total) * 100 if total else 0.0
+    return {"completed": graded_passed, "total": total, "percent": pct}
+
 
 def course_progress_percent(course_id: int, student_id: int) -> int:
     """% completed = (# completed lessons / total lessons) * 100."""

@@ -1,7 +1,7 @@
-from flask import render_template, redirect, url_for, flash, request, jsonify
+from flask import render_template, redirect, url_for, flash, request, jsonify, abort
 from flask_login import login_required, current_user
 from datetime import datetime
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, aliased
 from sqlalchemy import func
 
 from models import (
@@ -16,6 +16,11 @@ from models import (
     Classroom,
     ClassroomEnrollment,
     User,
+    Rubric, 
+    RubricCriterion, 
+    Submission, 
+    Grade, 
+    GradeItem
 )
 
 from .progress import (
@@ -28,6 +33,8 @@ from .progress import (
     lesson_completed,
     PASS_THRESHOLD,
 )
+
+
 
 # -----------------------
 # Helpers
@@ -639,25 +646,56 @@ def register_routes(app):
         )
         if not enrollment:
             return jsonify({"error": "Not enrolled"}), 403
+        
+        Sub = aliased(Submission)
+        Gr  = aliased(Grade)
 
         lessons_json = []
         for lesson in lessons_in_course(course_id):
-            if lesson.quiz:
-                best = best_quiz_score(course_id, current_user.id, lesson.id)
-                completed = (best is not None and best >= PASS_THRESHOLD)
-            else:
-                completed = is_nonquiz_completed(course_id, current_user.id, lesson.id)
+            # Completed iff there is a manual grade and it is marked as passed.
+            graded = (
+                db.session.query(Gr.id)
+                .join(Sub, Gr.submission_id == Sub.id)
+                .filter(
+                    Sub.lesson_id == lesson.id,
+                    Sub.student_id == current_user.id,
+                )
+                .first()
+            )
+            # You can choose either “graded exists” OR “graded and passed”.
+            # AC says progress is determined by manual grading; most teams use pass/fail:
+            passed = (
+                db.session.query(Gr.passed)
+                .join(Sub, Gr.submission_id == Sub.id)
+                .filter(Sub.lesson_id == lesson.id, Sub.student_id == current_user.id)
+                .scalar()
+            )
+            completed = bool(passed)  # treat only “passed=True” as completed
 
             lessons_json.append({
                 "id": lesson.id,
                 "title": lesson.title,
                 "has_quiz": bool(lesson.quiz),
-                "completed": bool(completed),
+                "completed": completed,
             })
+
 
         grade = getattr(enrollment, "grade", None)
         if grade is None:
-            grade = _compute_grade_avg_of_best(course_id, current_user.id)
+            # Average percent across all manual grades for lessons in this course
+            lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
+                        .filter(CourseLesson.course_id == course_id).all()]
+            if lesson_ids:
+                avg_percent = (
+                    db.session.query(func.avg(Grade.percent))
+                    .join(Submission, Grade.submission_id == Submission.id)
+                    .filter(
+                        Submission.student_id == current_user.id,
+                        Submission.lesson_id.in_(lesson_ids)
+            )
+            .scalar()
+        )
+        grade = float(round(avg_percent, 2)) if avg_percent is not None else None
 
         course = Course.query.get(course_id)
         return jsonify({
@@ -666,3 +704,55 @@ def register_routes(app):
             "grade": grade,            # number or null
             "lessons": lessons_json,   # [{id,title,has_quiz,completed}]
         })
+    
+    @app.route("/student/api/lessons/<int:lesson_id>/my-grade", methods=["GET"])
+    @login_required
+    def student_my_grade(lesson_id):
+        if current_user.role != "student" or current_user.status != "approved":
+            abort(403)
+
+        sub = Submission.query.filter_by(lesson_id=lesson_id, student_id=current_user.id).first()
+        if not sub:
+            return jsonify({"status": "no_submission"}), 200
+
+        grade = Grade.query.filter_by(submission_id=sub.id).first()
+        if not grade:
+            return jsonify({"status": "not_graded"}), 200
+
+        rows = (db.session.query(GradeItem, RubricCriterion)
+                .join(RubricCriterion, RubricCriterion.id == GradeItem.criterion_id)
+                .filter(GradeItem.grade_id == grade.id).all())
+
+        return jsonify({
+            "status": "graded",
+            "total_points": grade.total_points,
+            "max_points": grade.max_points,
+            "percent": round(grade.percent, 2),
+            "passed": grade.passed,
+            "feedback": grade.feedback,
+            "items": [{
+                "criterion_id": rc.id,
+                "description": rc.description,
+                "max_points": rc.max_points,
+                "points": gi.points,
+                "comment": gi.comment,
+            } for gi, rc in rows]
+        }), 200
+    
+    def progress_for_course(student_id, course_id):
+        lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
+                    .filter(CourseLesson.course_id == course_id).all()]
+        if not lesson_ids:
+            return {"completed": 0, "total": 0, "percent": 0.0}
+
+        graded_count = (db.session.query(Submission.id)
+                        .join(Grade, Grade.submission_id == Submission.id)
+                        .filter(Submission.student_id == student_id,
+                                Submission.lesson_id.in_(lesson_ids))
+                        .count())
+
+        total = len(lesson_ids)
+        pct = (graded_count / total) * 100 if total else 0.0
+        return {"completed": graded_count, "total": total, "percent": pct}
+
+
