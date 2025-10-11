@@ -25,7 +25,7 @@
     <!-- Feature cards -->
     <div class="row">
       <!-- My Courses -->
-      <div class="col-md-6 mb-4">
+      <div class="col-md-6 col-lg-4 mb-4">
         <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #0d6efd;">
           <div class="card-header bg-white border-0">
             <h5 class="mb-0 fw-semibold text-dark">My Courses</h5>
@@ -43,7 +43,7 @@
       </div>
 
       <!-- Browse Courses -->
-      <div class="col-md-6 mb-4">
+      <div class="col-md-6 col-lg-4 mb-4">
         <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #20c997;">
           <div class="card-header bg-white border-0">
             <h5 class="mb-0 fw-semibold text-dark">Browse Courses</h5>
@@ -55,6 +55,24 @@
             <a href="{{ url_for('browse_courses') }}"
                class="btn btn-outline-success rounded-pill shadow text-dark">
               Browse Courses
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- My Classrooms -->
+      <div class="col-md-6 col-lg-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #ffc107;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark">My Classrooms</h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              View the classrooms you are assigned to, see your classmates, and track classroom schedules.
+            </p>
+            <a href="{{ url_for('student_my_classrooms') }}"
+               class="btn btn-outline-warning rounded-pill shadow text-dark">
+              View My Classrooms
             </a>
           </div>
         </div>
@@ -75,6 +93,10 @@
           <a href="{{ url_for('student_my_courses') }}"
              class="btn btn-outline-secondary rounded-pill shadow text-dark">
             My Courses
+          </a>
+          <a href="{{ url_for('student_my_classrooms') }}"
+             class="btn btn-outline-warning rounded-pill shadow text-dark">
+            My Classrooms
           </a>
         </div>
       </div>

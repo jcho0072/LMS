@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block title %}{{ classroom.name }} - Classroom Details{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('student_dashboard') }}" class="text-decoration-none">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('student_my_classrooms') }}" class="text-decoration-none">My Classrooms</a>
+        </li>
+        <li class="breadcrumb-item active">{{ classroom.name }}</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">{{ classroom.name }}</h2>
+      <span class="badge rounded-pill {% if classroom.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">
+        {{ classroom.status|capitalize }}
+      </span>
+    </div>
+
+    <!-- Classroom Information Card -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <h5 class="mb-0 fw-semibold text-dark">
+          <i class="fas fa-info-circle"></i> Classroom Information
+        </h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <!-- Left Column -->
+          <div class="col-md-6">
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-book text-primary"></i> Course:</strong>
+              <p class="mb-0 text-muted">{{ course.title }}</p>
+            </div>
+            
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-align-left text-primary"></i> Course Description:</strong>
+              <p class="mb-0 text-muted">
+                {{ course.description if course.description else 'No description provided.' }}
+              </p>
+            </div>
+
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-user-tie text-primary"></i> Instructor:</strong>
+              <p class="mb-0 text-muted">
+                {% if instructor.title %}{{ instructor.title }} {% endif %}
+                {{ instructor.full_name }}
+              </p>
+              <small class="text-muted">{{ instructor.email }}</small>
+            </div>
+          </div>
+
+          <!-- Right Column -->
+          <div class="col-md-6">
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-key text-primary"></i> Classroom Code:</strong>
+              <p class="mb-0">
+                <code class="bg-light px-3 py-2 rounded fs-5">{{ classroom.code }}</code>
+              </p>
+            </div>
+
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-calendar-alt text-primary"></i> Start Date:</strong>
+              <p class="mb-0 text-muted">{{ classroom.start_date }}</p>
+            </div>
+
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-calendar-check text-primary"></i> End Date:</strong>
+              <p class="mb-0 text-muted">{{ classroom.end_date.strftime('%Y-%m-%d') if classroom.end_date else 'N/A' }}</p>
+            </div>
+
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-clock text-primary"></i> Duration:</strong>
+              <p class="mb-0 text-muted">{{ classroom.duration_weeks }} weeks</p>
+            </div>
+
+            <div class="mb-3">
+              <strong class="text-dark"><i class="fas fa-graduation-cap text-primary"></i> Credits:</strong>
+              <p class="mb-0">
+                <span class="badge bg-primary">{{ course.credits }} Credits</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Enrollment Info -->
+        <div class="mt-3 pt-3 border-top">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <i class="fas fa-calendar-check text-success"></i>
+              <strong class="text-dark">Enrolled:</strong>
+              <span class="text-muted">{{ enrollment.enrolled_at|kltime }}</span>
+            </div>
+            <div>
+              <i class="fas fa-user-tag text-info"></i>
+              <strong class="text-dark">Role:</strong>
+              <span class="badge bg-info text-dark">{{ enrollment.role|capitalize if enrollment.role else 'Student' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lessons Included Card -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #6f42c1;">
+        <h5 class="mb-0 fw-semibold text-dark">
+          <i class="fas fa-book-open"></i> Lessons in This Classroom ({{ classroom_lessons|length }})
+        </h5>
+      </div>
+      <div class="card-body">
+        {% if classroom_lessons %}
+          <div class="list-group list-group-flush">
+            {% for lesson in classroom_lessons %}
+            <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold text-dark">
+                  <i class="fas fa-book text-primary"></i> {{ lesson.title }}
+                  {% if lesson.quiz %}
+                    <span class="badge bg-warning text-dark">Quiz</span>
+                  {% endif %}
+                </div>
+                <small class="text-muted">
+                  {{ lesson.description|truncate(80) if lesson.description else 'No description' }}
+                </small>
+              </div>
+              <span class="badge bg-info text-dark">{{ lesson.credits }} credit{{ 's' if lesson.credits != 1 else '' }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="mt-3 text-center">
+            <a href="{{ url_for('student_classroom_lessons', classroom_id=classroom.id) }}"
+               class="btn btn-primary rounded-pill">
+              <i class="fas fa-play"></i> Start Learning
+            </a>
+          </div>
+        {% else %}
+          <div class="alert alert-info mb-0">
+            <i class="fas fa-info-circle"></i> No lessons have been added to this classroom yet. 
+            Your instructor will add lessons soon.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Classmates Card -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #28a745;">
+        <h5 class="mb-0 fw-semibold text-dark">
+          <i class="fas fa-users"></i> Classmates ({{ classmates|length }})
+        </h5>
+      </div>
+      <div class="card-body">
+        {% if classmates %}
+          <div class="row">
+            {% for classmate in classmates %}
+            <div class="col-md-6 col-lg-4 mb-3">
+              <div class="d-flex align-items-center p-2 border rounded">
+                <div class="avatar-circle bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3"
+                     style="width: 40px; height: 40px; min-width: 40px;">
+                  <span class="fw-bold">{{ classmate.first_name[0] }}{{ classmate.last_name[0] }}</span>
+                </div>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold text-dark">
+                    {{ classmate.full_name }}
+                    {% if classmate.id == current_user.id %}
+                      <span class="badge bg-info text-dark">You</span>
+                    {% endif %}
+                  </div>
+                  <small class="text-muted">{{ classmate.email }}</small>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mb-0">No other students enrolled in this classroom.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #ffc107;">
+        <h5 class="mb-0 fw-semibold text-dark">
+          <i class="fas fa-bolt"></i> Quick Actions
+        </h5>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2 d-md-flex flex-wrap">
+          {% if classroom_lessons %}
+          <a href="{{ url_for('student_classroom_lessons', classroom_id=classroom.id) }}"
+             class="btn btn-outline-primary rounded-pill shadow text-dark">
+            <i class="fas fa-book-open"></i> View Classroom Lessons
+          </a>
+          {% endif %}
+          <a href="{{ url_for('student_my_classrooms') }}"
+             class="btn btn-outline-secondary rounded-pill shadow text-dark">
+            <i class="fas fa-arrow-left"></i> Back to My Classrooms
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

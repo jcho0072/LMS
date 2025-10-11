@@ -13,6 +13,9 @@ from models import (
     QuizSubmission,
     QuizAnswer,
     QuizOption,
+    Classroom,
+    ClassroomEnrollment,
+    User,
 )
 
 from .progress import (
@@ -457,6 +460,165 @@ def register_routes(app):
             "student/view_lesson.html",
             lesson=lesson,
             course_id=enrollment.course_id,
+            now=datetime.now(),
+        )
+
+    # -----------------------
+    # My Classrooms
+    # -----------------------
+    @app.route("/student/classrooms")
+    @login_required
+    def student_my_classrooms():
+        """View all classrooms the student is enrolled in"""
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        # Get all classroom enrollments for this student
+        enrollments = (
+            db.session.query(ClassroomEnrollment, Classroom, Course, User)
+            .join(Classroom, ClassroomEnrollment.classroom_id == Classroom.id)
+            .join(Course, Classroom.course_id == Course.id)
+            .join(User, Classroom.instructor_id == User.id)
+            .filter(ClassroomEnrollment.student_id == current_user.id)
+            .order_by(Classroom.start_date.desc())
+            .all()
+        )
+
+        # Organize classrooms by status
+        active_classrooms = []
+        completed_classrooms = []
+        
+        for enrollment, classroom, course, instructor in enrollments:
+            item = {
+                'enrollment': enrollment,
+                'classroom': classroom,
+                'course': course,
+                'instructor': instructor
+            }
+            if classroom.status == 'active':
+                active_classrooms.append(item)
+            elif classroom.status in ['completed', 'archived']:
+                completed_classrooms.append(item)
+
+        return render_template(
+            "student/my_classrooms.html",
+            active_classrooms=active_classrooms,
+            completed_classrooms=completed_classrooms,
+        )
+
+    @app.route("/student/classrooms/<int:classroom_id>")
+    @login_required
+    def student_view_classroom(classroom_id):
+        """View details of a specific classroom"""
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        # Check if student is enrolled in this classroom
+        enrollment = ClassroomEnrollment.query.filter_by(
+            classroom_id=classroom_id,
+            student_id=current_user.id
+        ).first()
+
+        if not enrollment:
+            flash("You are not enrolled in this classroom.", "danger")
+            return redirect(url_for("student_my_classrooms"))
+
+        classroom = Classroom.query.get_or_404(classroom_id)
+        course = Course.query.get(classroom.course_id)
+        instructor = User.query.get(classroom.instructor_id)
+
+        # Get all students in this classroom
+        classmates = (
+            db.session.query(User)
+            .join(ClassroomEnrollment, ClassroomEnrollment.student_id == User.id)
+            .filter(ClassroomEnrollment.classroom_id == classroom_id)
+            .order_by(User.first_name, User.last_name)
+            .all()
+        )
+
+        # Get lessons included in this classroom (ordered)
+        from models import ClassroomLesson
+        classroom_lessons = (
+            db.session.query(Lesson)
+            .join(ClassroomLesson, ClassroomLesson.lesson_id == Lesson.id)
+            .filter(
+                ClassroomLesson.classroom_id == classroom_id,
+                Lesson.status == "approved"
+            )
+            .order_by(ClassroomLesson.sort_order, Lesson.order, Lesson.id)
+            .all()
+        )
+
+        return render_template(
+            "student/view_classroom.html",
+            classroom=classroom,
+            course=course,
+            instructor=instructor,
+            classmates=classmates,
+            enrollment=enrollment,
+            classroom_lessons=classroom_lessons
+        )
+
+    @app.route("/student/classrooms/<int:classroom_id>/lessons")
+    @login_required
+    def student_classroom_lessons(classroom_id):
+        """View lessons in a specific classroom with progress tracking"""
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        # Check if student is enrolled in this classroom
+        enrollment = ClassroomEnrollment.query.filter_by(
+            classroom_id=classroom_id,
+            student_id=current_user.id
+        ).first()
+
+        if not enrollment:
+            flash("You are not enrolled in this classroom.", "danger")
+            return redirect(url_for("student_my_classrooms"))
+
+        classroom = Classroom.query.get_or_404(classroom_id)
+        course = Course.query.get(classroom.course_id)
+
+        # Get ONLY lessons included in this classroom (ordered)
+        from models import ClassroomLesson
+        ordered_lessons = (
+            db.session.query(Lesson)
+            .join(ClassroomLesson, ClassroomLesson.lesson_id == Lesson.id)
+            .filter(
+                ClassroomLesson.classroom_id == classroom_id,
+                Lesson.status == "approved"
+            )
+            .order_by(ClassroomLesson.sort_order, Lesson.order, Lesson.id)
+            .all()
+        )
+
+        # Build unlock map based on classroom lessons only
+        unlock_map = {}
+        for i, lesson in enumerate(ordered_lessons):
+            if i == 0:
+                unlock_map[lesson.id] = True
+            else:
+                prev_lesson = ordered_lessons[i - 1]
+                unlock_map[lesson.id] = lesson_completed(course.id, current_user.id, prev_lesson)
+
+        # Calculate progress for classroom lessons only
+        total = len(ordered_lessons)
+        if total == 0:
+            progress_pct = 0
+        else:
+            completed = sum(1 for l in ordered_lessons if lesson_completed(course.id, current_user.id, l))
+            progress_pct = int(round((completed / total) * 100))
+
+        return render_template(
+            "student/classroom_lessons.html",
+            classroom=classroom,
+            course=course,
+            lessons=ordered_lessons,
+            unlock_map=unlock_map,
+            progress_pct=progress_pct,
             now=datetime.now(),
         )
 
