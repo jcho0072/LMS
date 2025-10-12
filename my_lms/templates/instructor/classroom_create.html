@@ -134,6 +134,95 @@
 
 {% block scripts %}
 <script>
+  // Load students enrolled in selected course
+  (function () {
+    const courseSelect = document.getElementById('course_id');
+    const listEl = document.getElementById('studentList');
+    const filterEl = document.getElementById('studentFilter');
+    const alertBox = document.getElementById('formAlert');
+
+    if (!courseSelect || !listEl) return;
+
+    courseSelect.addEventListener('change', async function() {
+      const courseId = this.value;
+      if (!courseId) {
+        showAlert('Please select a course first.', 'warning');
+        return;
+      }
+
+      // Show loading state
+      const listGroup = listEl.querySelector('.list-group');
+      if (listGroup) {
+        listGroup.innerHTML = '<div class="p-3 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading students...</div>';
+      }
+
+      try {
+        const response = await fetch(`/api/courses/${courseId}/enrolled-students`);
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to load students');
+        }
+
+        // Update student list
+        if (data.students && data.students.length > 0) {
+          const html = data.students.map(s => `
+            <label class="list-group-item d-flex align-items-center justify-content-between"
+                   data-search="${(s.full_name + ' ' + s.email).toLowerCase()}">
+              <div class="d-flex align-items-center">
+                <input class="form-check-input me-3 student-checkbox"
+                       type="checkbox"
+                       name="student_ids"
+                       value="${s.id}">
+                <div>
+                  <div class="fw-semibold">
+                    ${s.full_name}
+                    <span class="text-muted">(#${s.id})</span>
+                  </div>
+                  ${s.email ? `<div class="small text-muted">${s.email}</div>` : ''}
+                </div>
+              </div>
+            </label>
+          `).join('');
+          
+          if (listGroup) {
+            listGroup.innerHTML = html;
+          }
+          
+          showAlert(`Found ${data.students.length} student(s) enrolled in this course.`, 'info');
+          
+          // Reinitialize filter and counter
+          if (typeof applyFilter === 'function') applyFilter();
+          if (typeof updateCounter === 'function') updateCounter();
+        } else {
+          if (listGroup) {
+            listGroup.innerHTML = '<div class="p-3 text-muted">No students have enrolled in this course yet.</div>';
+          }
+          showAlert('No students have enrolled in this course yet.', 'warning');
+        }
+      } catch (error) {
+        console.error('Error loading students:', error);
+        showAlert('Error loading students: ' + error.message, 'danger');
+      }
+    });
+
+    function showAlert(message, type) {
+      if (!alertBox) return;
+      alertBox.className = `alert alert-${type}`;
+      alertBox.textContent = message;
+      alertBox.classList.remove('d-none');
+      
+      // Auto-hide info/warning messages after 5 seconds
+      if (type === 'info' || type === 'warning') {
+        setTimeout(() => {
+          alertBox.classList.add('d-none');
+        }, 5000);
+      }
+    }
+  })();
+</script>
+
+<script>
   // End-date preview
   (function () {
     const form       = document.getElementById('classroomForm');
@@ -146,12 +235,12 @@
       const start = startEl.value;
       const w = parseInt(weeksEl.value, 10);
       if (!start || !Number.isInteger(w) || w < 1) {
-        endPreview.textContent = '—';
+        if (endPreview) endPreview.textContent = '—';
         return;
       }
       const d = new Date(start + 'T00:00:00');
       d.setDate(d.getDate() + (w * 7));
-      endPreview.textContent = d.toISOString().slice(0,10);
+      if (endPreview) endPreview.textContent = d.toISOString().slice(0,10);
     }
     startEl?.addEventListener('change', recomputeEndDate);
     weeksEl?.addEventListener('input', recomputeEndDate);
@@ -163,6 +252,7 @@
         form.classList.add('was-validated');
         alertBox.className = 'alert alert-danger';
         alertBox.textContent = 'Please fix the highlighted fields.';
+        alertBox.classList.remove('d-none');
       }
     }, false);
   })();
@@ -170,6 +260,9 @@
 
 <script>
   // Checkbox list UX (search, select-all, clear)
+  // Make applyFilter and updateCounter global so they can be called after dynamic load
+  let applyFilter, updateCounter;
+  
   (function () {
     const listEl   = document.getElementById('studentList');
     const filterEl = document.getElementById('studentFilter');
@@ -182,7 +275,7 @@
                   .filter(it => it.style.display !== 'none');
     }
 
-    function applyFilter() {
+    applyFilter = function() {
       const q = (filterEl?.value || '').trim().toLowerCase();
       let shown = 0;
       (listEl?.querySelectorAll('.list-group-item') || []).forEach(it => {
@@ -191,9 +284,9 @@
         if (hit) shown++;
       });
       updateCounter(shown);
-    }
+    };
 
-    function updateCounter(shownCount) {
+    updateCounter = function(shownCount) {
       if (!listEl || !counterEl) return;
       const total = listEl.querySelectorAll('.list-group-item').length;
       const shown = (shownCount != null) ? shownCount : visibleItems().length;
@@ -201,7 +294,7 @@
         .map(it => it.querySelector('.student-checkbox'))
         .filter(cb => cb && cb.checked).length;
       counterEl.textContent = `${shown}/${total} shown • ${checked} selected (shown)`;
-    }
+    };
 
     filterEl?.addEventListener('input', applyFilter);
 

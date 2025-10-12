@@ -27,7 +27,7 @@
 
     {% if courses_with_approved_lessons %}
       <div class="row">
-        {% for enrollment, course, approved_lessons_count in courses_with_approved_lessons %}
+        {% for enrollment, course, approved_lessons_count, classroom, has_access in courses_with_approved_lessons %}
         <div class="col-md-6 col-lg-4 mb-4">
           <div class="card h-100 shadow-sm border-0 rounded-4">
             <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
@@ -60,6 +60,23 @@
                 {{ course.instructor.first_name }} {{ course.instructor.last_name }}
               </p>
 
+              {% if has_access and classroom %}
+              <p class="mb-2">
+                <strong class="text-dark">Classroom:</strong>
+                <span class="badge bg-success text-white">
+                  <i class="fas fa-check-circle me-1"></i>{{ classroom.name }}
+                </span>
+              </p>
+              {% else %}
+              <div class="alert alert-warning py-2 px-3 mb-2">
+                <small>
+                  <i class="fas fa-clock me-1"></i>
+                  <strong>Waiting for classroom assignment</strong><br>
+                  You've enrolled in this course, but your instructor hasn't assigned you to a classroom yet.
+                </small>
+              </div>
+              {% endif %}
+
               <p class="text-muted">
                 {{ course.description|truncate(100) if course.description else 'No description provided.' }}
               </p>
@@ -81,19 +98,29 @@
 
             <div class="card-footer bg-transparent border-0">
               <div class="d-grid gap-2">
+                {% if has_access %}
                 <a href="{{ url_for('view_course_lessons', course_id=course.id) }}"
                    class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
-                  View Lessons
+                  <i class="fas fa-book-open me-1"></i> View Lessons
                   {% if approved_lessons_count > 0 %}
                     <span class="badge bg-primary ms-1">{{ approved_lessons_count }}</span>
                   {% endif %}
                 </a>
+                <a href="{{ url_for('student_view_classroom', classroom_id=classroom.id) }}"
+                   class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-chalkboard-teacher me-1"></i> View Classroom
+                </a>
+                {% else %}
+                <button class="btn btn-outline-secondary btn-sm rounded-pill" disabled>
+                  <i class="fas fa-lock me-1"></i> Lessons Locked
+                </button>
+                {% endif %}
 
                 <form method="POST" action="{{ url_for('drop_course', course_id=course.id) }}" class="m-0">
                   <button type="submit"
-                          class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark"
+                          class="btn btn-outline-danger btn-sm rounded-pill shadow text-dark w-100"
                           onclick="return confirm('Are you sure you want to drop this course?')">
-                    Drop Course
+                    <i class="fas fa-times me-1"></i> Drop Course
                   </button>
                 </form>
               </div>

@@ -4,7 +4,7 @@ import os
 from flask import Flask, redirect, url_for, flash
 from flask_login import LoginManager
 from config import Config
-from models import db, User, Lesson
+from models import db, User, Lesson, Notification
 import pytz
 from utils.scheduler import close_overdue_classrooms
 

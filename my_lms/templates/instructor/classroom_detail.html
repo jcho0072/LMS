@@ -156,22 +156,31 @@
       <!-- Enrolled Students -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
         <div class="card-header bg-white border-0 rounded-top-4" style="border-top:4px solid #0d6efd;">
-          <h5 class="mb-0 fw-semibold text-dark">Enrolled Students</h5>
+          <h5 class="mb-0 fw-semibold text-dark">Enrolled Students ({{ enrollments|length if enrollments else 0 }})</h5>
         </div>
         <div class="card-body">
           {% if enrollments and enrollments|length > 0 %}
             <div class="list-group list-group-flush">
               {% for e in enrollments %}
                 <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
-                  <div>
+                  <div class="flex-grow-1 me-3">
                     <div class="fw-semibold">{{ e.student.first_name }} {{ e.student.last_name }}
                       <span class="text-muted">(#{{ e.student.id }})</span>
                     </div>
-                    <div class="small text-muted">{{ e.student.email }}</div>
+                    <div class="small text-muted">
+                      {{ e.student.email }}
+                      <span class="mx-1">•</span>
+                      Enrolled: {{ e.enrolled_at.strftime('%Y-%m-%d') if e.enrolled_at else '—' }}
+                    </div>
                   </div>
-                  <span class="badge bg-light text-dark rounded-pill">
-                    since {{ e.enrolled_at.strftime('%Y-%m-%d') if e.enrolled_at else '—' }}
-                  </span>
+                  <form method="POST"
+                        action="{{ url_for('instructor_remove_student_from_classroom', classroom_id=classroom.id, student_id=e.student.id) }}"
+                        onsubmit="return confirm('Remove {{ e.student.first_name }} {{ e.student.last_name }} from this classroom? They will lose access to course materials.');"
+                        class="d-inline">
+                    <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit" title="Remove student">
+                      <i class="fas fa-user-times me-1"></i>Remove
+                    </button>
+                  </form>
                 </div>
               {% endfor %}
             </div>
@@ -181,7 +190,9 @@
         </div>
         <div class="card-footer bg-transparent border-0">
           <a href="{{ url_for('instructor_enroll_students', classroom_id=classroom.id) }}"
-             class="btn btn-outline-primary w-100 rounded-pill">Enroll Students</a>
+             class="btn btn-outline-primary w-100 rounded-pill">
+            <i class="fas fa-user-plus me-2"></i>Enroll Students
+          </a>
         </div>
       </div>
 

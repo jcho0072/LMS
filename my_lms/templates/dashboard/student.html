@@ -77,6 +77,35 @@
           </div>
         </div>
       </div>
+
+      <!-- Notifications -->
+      <div class="col-md-6 col-lg-4 mb-4">
+        <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #17a2b8;">
+          <div class="card-header bg-white border-0">
+            <h5 class="mb-0 fw-semibold text-dark d-flex align-items-center justify-content-between">
+              Notifications
+              {% set unread_count = current_user.notifications|selectattr('is_read', 'equalto', False)|list|length %}
+              {% if unread_count > 0 %}
+                <span class="badge bg-danger rounded-pill">{{ unread_count }}</span>
+              {% endif %}
+            </h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              {% if unread_count > 0 %}
+                You have <strong>{{ unread_count }}</strong> unread notification{{ 's' if unread_count != 1 else '' }}. 
+                Stay updated with classroom enrollments and important announcements.
+              {% else %}
+                Check your notifications for classroom enrollments and important updates.
+              {% endif %}
+            </p>
+            <a href="{{ url_for('view_notifications') }}"
+               class="btn btn-outline-info rounded-pill shadow text-dark">
+              <i class="fas fa-bell me-2"></i>View Notifications
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Quick Actions -->
@@ -97,6 +126,10 @@
           <a href="{{ url_for('student_my_classrooms') }}"
              class="btn btn-outline-warning rounded-pill shadow text-dark">
             My Classrooms
+          </a>
+          <a href="{{ url_for('view_notifications') }}"
+             class="btn btn-outline-info rounded-pill shadow text-dark">
+            <i class="fas fa-bell me-1"></i> Notifications
           </a>
         </div>
       </div>

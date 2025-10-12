@@ -1,7 +1,7 @@
-from flask import render_template, redirect, url_for, flash, request, jsonify, abort
+from flask import render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
 from datetime import datetime
-from sqlalchemy.orm import selectinload, aliased
+from sqlalchemy.orm import selectinload
 from sqlalchemy import func
 
 from models import (
@@ -16,11 +16,6 @@ from models import (
     Classroom,
     ClassroomEnrollment,
     User,
-    Rubric, 
-    RubricCriterion, 
-    Submission, 
-    Grade, 
-    GradeItem
 )
 
 from .progress import (
@@ -34,11 +29,29 @@ from .progress import (
     PASS_THRESHOLD,
 )
 
-
-
 # -----------------------
 # Helpers
 # -----------------------
+def _is_student_in_classroom_for_course(course_id: int, student_id: int) -> bool:
+    """
+    Check if a student is enrolled in any classroom that teaches this course.
+    Returns True if the student has access to the course through a classroom.
+    """
+    from models import Classroom
+    
+    classroom_enrollment = (
+        db.session.query(ClassroomEnrollment)
+        .join(Classroom, ClassroomEnrollment.classroom_id == Classroom.id)
+        .filter(
+            ClassroomEnrollment.student_id == student_id,
+            Classroom.course_id == course_id,
+            ClassroomEnrollment.active == True
+        )
+        .first()
+    )
+    return classroom_enrollment is not None
+
+
 def _compute_grade_avg_of_best(course_id: int, student_id: int) -> float | None:
     """
     Average of BEST score per quiz lesson for this student in this course.
@@ -96,6 +109,7 @@ def register_routes(app):
             flash("Access denied. Approved students only.", "danger")
             return redirect(url_for("home"))
 
+        # Get all enrolled courses
         enrollments = (
             db.session.query(CourseEnrollment, Course)
             .join(Course, CourseEnrollment.course_id == Course.id)
@@ -103,7 +117,9 @@ def register_routes(app):
             .all()
         )
 
-        courses_with_approved_lessons = []
+        # Check which courses have classroom access
+        from models import Classroom
+        courses_with_info = []
         for enrollment, course in enrollments:
             approved_lessons_count = (
                 db.session.query(Lesson)
@@ -111,14 +127,28 @@ def register_routes(app):
                 .filter(CourseLesson.course_id == course.id, Lesson.status == "approved")
                 .count()
             )
-            courses_with_approved_lessons.append((enrollment, course, approved_lessons_count))
+            
+            # Check if student is in a classroom for this course
+            classroom = (
+                db.session.query(Classroom)
+                .join(ClassroomEnrollment, ClassroomEnrollment.classroom_id == Classroom.id)
+                .filter(
+                    ClassroomEnrollment.student_id == current_user.id,
+                    Classroom.course_id == course.id,
+                    ClassroomEnrollment.active == True
+                )
+                .first()
+            )
+            
+            has_access = classroom is not None
+            courses_with_info.append((enrollment, course, approved_lessons_count, classroom, has_access))
 
-        total_credits = sum(course.credits for _, course in enrollments)
-        average_credits = total_credits // len(enrollments) if enrollments else 0
+        total_credits = sum(course.credits for _, course, _, _, _ in courses_with_info)
+        average_credits = total_credits // len(courses_with_info) if courses_with_info else 0
 
         return render_template(
             "student/my_courses.html",
-            courses_with_approved_lessons=courses_with_approved_lessons,
+            courses_with_approved_lessons=courses_with_info,
             total_credits=total_credits,
             average_credits=average_credits,
         )
@@ -211,15 +241,17 @@ def register_routes(app):
             flash("Access denied. Approved students only.", "danger")
             return redirect(url_for("home"))
 
+        # Check if student has access to this course through a classroom
+        if not _is_student_in_classroom_for_course(course_id, current_user.id):
+            flash("You do not have access to this course. You must be enrolled in a classroom for this course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        # Get enrollment info if exists (for grades and status tracking)
         enrollment = CourseEnrollment.query.filter_by(
             course_id=course_id, student_id=current_user.id
         ).first()
 
-        if not enrollment:
-            flash("You are not enrolled in this course.", "danger")
-            return redirect(url_for("student_my_courses"))
-
-        if getattr(enrollment, "must_reenroll", False):
+        if enrollment and getattr(enrollment, "must_reenroll", False):
             flash("You must re-enroll in this course to continue after failing.", "danger")
             return redirect(url_for("student_my_courses"))
 
@@ -261,37 +293,46 @@ def register_routes(app):
             is_preview = True
 
         else:
-            # Students must be approved & enrolled in a course that contains this lesson
+            # Students must be approved & enrolled in a classroom for a course that contains this lesson
             if current_user.role != "student" or current_user.status != "approved":
                 flash("Access denied. Approved students only.", "danger")
                 return redirect(url_for("home"))
 
-            enrollment = (
-                db.session.query(CourseEnrollment)
-                .join(CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id)
-                .filter(
-                    CourseEnrollment.student_id == current_user.id,
-                    CourseLesson.lesson_id == lesson_id,
-                )
+            # Find which course this lesson belongs to and check classroom access
+            course_with_lesson = (
+                db.session.query(Course)
+                .join(CourseLesson, CourseLesson.course_id == Course.id)
+                .filter(CourseLesson.lesson_id == lesson_id)
                 .first()
             )
-            if not enrollment:
-                flash("You are not enrolled in any course that contains this lesson.", "danger")
+            
+            if not course_with_lesson:
+                flash("This lesson is not part of any course.", "danger")
+                return redirect(url_for("student_my_courses"))
+            
+            # Check classroom access
+            if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+                flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
                 return redirect(url_for("student_my_courses"))
 
-            if getattr(enrollment, "must_reenroll", False):
+            enrollment = CourseEnrollment.query.filter_by(
+                course_id=course_with_lesson.id,
+                student_id=current_user.id
+            ).first()
+
+            if enrollment and getattr(enrollment, "must_reenroll", False):
                 flash("You must re-enroll in this course to continue after failing.", "danger")
                 return redirect(url_for("student_my_courses"))
 
             # 🔒 Lock check
-            if not is_lesson_unlocked(enrollment.course_id, current_user.id, lesson):
+            if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
                 flash("This quiz is locked. Complete the previous lesson with at least 50% to unlock.", "warning")
-                return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
+                return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
             existing_submission = QuizSubmission.query.filter_by(
                 student_id=current_user.id,
                 lesson_id=lesson_id,
-                course_id=enrollment.course_id,
+                course_id=course_with_lesson.id,
             ).first()
             if existing_submission:
                 flash("You have already submitted this quiz.", "info")
@@ -322,33 +363,42 @@ def register_routes(app):
 
         lesson = Lesson.query.get_or_404(lesson_id)
 
-        enrollment = (
-            db.session.query(CourseEnrollment)
-            .join(CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id)
-            .filter(
-                CourseEnrollment.student_id == current_user.id,
-                CourseLesson.lesson_id == lesson_id,
-            )
+        # Find which course this lesson belongs to and check classroom access
+        course_with_lesson = (
+            db.session.query(Course)
+            .join(CourseLesson, CourseLesson.course_id == Course.id)
+            .filter(CourseLesson.lesson_id == lesson_id)
             .first()
         )
-        if not enrollment:
-            flash("You are not enrolled in any course that contains this lesson.", "danger")
+        
+        if not course_with_lesson:
+            flash("This lesson is not part of any course.", "danger")
+            return redirect(url_for("student_my_courses"))
+        
+        # Check classroom access
+        if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+            flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
             return redirect(url_for("student_my_courses"))
 
+        enrollment = CourseEnrollment.query.filter_by(
+            course_id=course_with_lesson.id,
+            student_id=current_user.id
+        ).first()
+
         # 🔒 Optional: block submissions on locked lessons too
-        if not is_lesson_unlocked(enrollment.course_id, current_user.id, lesson):
+        if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
             flash("This quiz is locked. Complete the previous lesson with at least 50% to unlock.", "warning")
-            return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         if lesson.deadline and lesson.deadline < datetime.now():
             flash("Quiz submission is past the deadline.", "danger")
-            return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         submission = QuizSubmission(
             student_id=current_user.id,
             quiz_id=lesson.quiz.id,
             lesson_id=lesson_id,
-            course_id=enrollment.course_id,
+            course_id=course_with_lesson.id,
             score=0,
         )
         db.session.add(submission)
@@ -399,7 +449,8 @@ def register_routes(app):
         db.session.commit()
 
         # Recompute status (course becomes 'pass' only when ALL lessons completed)
-        update_enrollment_status(course_id=enrollment.course_id, student_id=current_user.id)
+        if enrollment:
+            update_enrollment_status(course_id=course_with_lesson.id, student_id=current_user.id)
 
         flash(f"Quiz submitted successfully! Your score: {score_percentage}%", "success")
         return redirect(url_for("quiz_results", submission_id=submission.id))
@@ -442,31 +493,40 @@ def register_routes(app):
 
         lesson = Lesson.query.get_or_404(lesson_id)
 
-        enrollment = (
-            db.session.query(CourseEnrollment)
-            .join(CourseLesson, CourseEnrollment.course_id == CourseLesson.course_id)
-            .filter(
-                CourseEnrollment.student_id == current_user.id,
-                CourseLesson.lesson_id == lesson_id,
-            )
+        # Find which course this lesson belongs to and check classroom access
+        course_with_lesson = (
+            db.session.query(Course)
+            .join(CourseLesson, CourseLesson.course_id == Course.id)
+            .filter(CourseLesson.lesson_id == lesson_id)
             .first()
         )
-        if not enrollment:
-            flash("You are not enrolled in any course that contains this lesson.", "danger")
+        
+        if not course_with_lesson:
+            flash("This lesson is not part of any course.", "danger")
+            return redirect(url_for("student_my_courses"))
+        
+        # Check classroom access
+        if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+            flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
             return redirect(url_for("student_my_courses"))
 
-        if getattr(enrollment, "must_reenroll", False):
+        enrollment = CourseEnrollment.query.filter_by(
+            course_id=course_with_lesson.id,
+            student_id=current_user.id
+        ).first()
+
+        if enrollment and getattr(enrollment, "must_reenroll", False):
             flash("You must re-enroll in this course to continue after failing.", "danger")
             return redirect(url_for("student_my_courses"))
 
-        if not is_lesson_unlocked(enrollment.course_id, current_user.id, lesson):
+        if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
             flash("This lesson is locked. Complete the previous lesson with at least 50% to unlock.", "warning")
-            return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         return render_template(
             "student/view_lesson.html",
             lesson=lesson,
-            course_id=enrollment.course_id,
+            course_id=course_with_lesson.id,
             now=datetime.now(),
         )
 
@@ -646,56 +706,25 @@ def register_routes(app):
         )
         if not enrollment:
             return jsonify({"error": "Not enrolled"}), 403
-        
-        Sub = aliased(Submission)
-        Gr  = aliased(Grade)
 
         lessons_json = []
         for lesson in lessons_in_course(course_id):
-            # Completed iff there is a manual grade and it is marked as passed.
-            graded = (
-                db.session.query(Gr.id)
-                .join(Sub, Gr.submission_id == Sub.id)
-                .filter(
-                    Sub.lesson_id == lesson.id,
-                    Sub.student_id == current_user.id,
-                )
-                .first()
-            )
-            # You can choose either “graded exists” OR “graded and passed”.
-            # AC says progress is determined by manual grading; most teams use pass/fail:
-            passed = (
-                db.session.query(Gr.passed)
-                .join(Sub, Gr.submission_id == Sub.id)
-                .filter(Sub.lesson_id == lesson.id, Sub.student_id == current_user.id)
-                .scalar()
-            )
-            completed = bool(passed)  # treat only “passed=True” as completed
+            if lesson.quiz:
+                best = best_quiz_score(course_id, current_user.id, lesson.id)
+                completed = (best is not None and best >= PASS_THRESHOLD)
+            else:
+                completed = is_nonquiz_completed(course_id, current_user.id, lesson.id)
 
             lessons_json.append({
                 "id": lesson.id,
                 "title": lesson.title,
                 "has_quiz": bool(lesson.quiz),
-                "completed": completed,
+                "completed": bool(completed),
             })
-
 
         grade = getattr(enrollment, "grade", None)
         if grade is None:
-            # Average percent across all manual grades for lessons in this course
-            lesson_ids = [lid for (lid,) in db.session.query(CourseLesson.lesson_id)
-                        .filter(CourseLesson.course_id == course_id).all()]
-            if lesson_ids:
-                avg_percent = (
-                    db.session.query(func.avg(Grade.percent))
-                    .join(Submission, Grade.submission_id == Submission.id)
-                    .filter(
-                        Submission.student_id == current_user.id,
-                        Submission.lesson_id.in_(lesson_ids)
-            )
-            .scalar()
-        )
-        grade = float(round(avg_percent, 2)) if avg_percent is not None else None
+            grade = _compute_grade_avg_of_best(course_id, current_user.id)
 
         course = Course.query.get(course_id)
         return jsonify({
@@ -704,41 +733,3 @@ def register_routes(app):
             "grade": grade,            # number or null
             "lessons": lessons_json,   # [{id,title,has_quiz,completed}]
         })
-    
-    @app.route("/student/api/lessons/<int:lesson_id>/my-grade", methods=["GET"])
-    @login_required
-    def student_my_grade(lesson_id):
-        if current_user.role != "student" or current_user.status != "approved":
-            abort(403)
-
-        sub = Submission.query.filter_by(lesson_id=lesson_id, student_id=current_user.id).first()
-        if not sub:
-            return jsonify({"status": "no_submission"}), 200
-
-        grade = Grade.query.filter_by(submission_id=sub.id).first()
-        if not grade:
-            return jsonify({"status": "not_graded"}), 200
-
-        rows = (db.session.query(GradeItem, RubricCriterion)
-                .join(RubricCriterion, RubricCriterion.id == GradeItem.criterion_id)
-                .filter(GradeItem.grade_id == grade.id).all())
-
-        return jsonify({
-            "status": "graded",
-            "total_points": grade.total_points,
-            "max_points": grade.max_points,
-            "percent": round(grade.percent, 2),
-            "passed": grade.passed,
-            "feedback": grade.feedback,
-            "items": [{
-                "criterion_id": rc.id,
-                "description": rc.description,
-                "max_points": rc.max_points,
-                "points": gi.points,
-                "comment": gi.comment,
-            } for gi, rc in rows]
-        }), 200
-    
-   
-
-

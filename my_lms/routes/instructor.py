@@ -1,8 +1,8 @@
-from flask import  request, jsonify, abort, flash, redirect, url_for, render_template
+from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
-from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Rubric, RubricCriterion, Submission, Grade, GradeItem
+from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -49,28 +49,6 @@ def recompute_course_credits(course_id: int) -> None:
     if course is not None:
         course.credits = int(total or 0)
         db.session.commit()
-
-
-def _is_instructor_of_lesson(lesson_id):
-    if current_user.role == "admin":
-        return True
-    if current_user.role != "instructor" or current_user.status != "approved":
-        return False
-    owns = (
-        db.session.query(Course.id)
-        .join(CourseLesson, CourseLesson.course_id == Course.id)
-        .filter(CourseLesson.lesson_id == lesson_id,
-                Course.instructor_id == current_user.id)
-        .first()
-    )
-    created = (
-        db.session.query(Lesson.id)
-        .filter_by(id=lesson_id, instructor_id=current_user.id)
-        .first()
-    )
-    return bool(owns or created)
-
-
 
 def register_routes(app):
     """
@@ -152,58 +130,6 @@ def register_routes(app):
             return redirect(url_for('my_courses'))
         
         return render_template('instructor/create_course.html')
-    
-
-    @app.route("/instructor/courses/<int:course_id>", methods=["PUT"])
-    @login_required
-    def update_course_api(course_id):
-        # Only approved instructors/admins
-        if current_user.role not in ("admin", "instructor") or current_user.status != "approved":
-            abort(403)
-
-        course = Course.query.get_or_404(course_id)
-        if current_user.role == "instructor" and course.instructor_id != current_user.id:
-            abort(403)
-
-        data = request.get_json(silent=True) or {}
-
-        # Title / description always editable (per AC)
-        if "title" in data:
-            title = (data["title"] or "").strip()
-            if not title:
-                return jsonify({"error": "title must be non-empty"}), 400
-            course.title = title
-
-        if "description" in data:
-            # allow empty string to clear description
-            if data["description"] is not None and not isinstance(data["description"], str):
-                return jsonify({"error": "description must be a string or null"}), 400
-            course.description = data["description"]
-
-        # Status Published <-> Archived (maps to approved/archived)
-        if "status" in data:
-            s = str(data["status"]).strip().lower()
-            if s in {"published", "approved"}:
-                course.status = "approved"
-                course.published_at = datetime.utcnow()
-                course.archived_at = None
-            elif s in {"archived"}:
-                course.status = "archived"
-                course.archived_at = datetime.utcnow()
-            else:
-                return jsonify({"error": "status must be Published or Archived"}), 400
-
-        db.session.commit()
-        return jsonify({
-            "id": course.id,
-            "title": course.title,
-            "description": course.description,
-            "status": course.status,
-            "published_at": course.published_at.isoformat() if course.published_at else None,
-            "archived_at": course.archived_at.isoformat() if course.archived_at else None,
-            "updated_at": course.updated_at.isoformat() if getattr(course, "updated_at", None) else None,
-        }), 200
-
 
     @app.route('/instructor/courses/<int:course_id>')
     @login_required
@@ -416,44 +342,6 @@ def register_routes(app):
             return redirect(url_for('home'))
         
         return render_template('instructor/view_lesson.html', lesson=lesson, now=datetime.now(), is_preview=True)
-    
-    @app.route("/instructor/lessons/<int:lesson_id>/status", methods=["PATCH"])
-    @login_required
-    def update_lesson_status_api(lesson_id):
-        if current_user.role not in ("admin", "instructor") or current_user.status != "approved":
-            abort(403)
-
-        lesson = Lesson.query.get_or_404(lesson_id)
-        # Instructor can only edit their own lessons
-        if current_user.role == "instructor" and lesson.instructor_id != current_user.id:
-            abort(403)
-
-        data = request.get_json(silent=True) or {}
-        incoming = (data.get("status") or "").strip().lower()
-
-        if incoming in {"published", "approve", "approved"}:
-            lesson.status = "approved"
-            lesson.published_at = datetime.utcnow()
-            lesson.archived_at = None
-        elif incoming in {"archived", "archive"}:
-            lesson.status = "archived"
-            lesson.archived_at = datetime.utcnow()
-        elif incoming in {"pending", "rejected"}:
-            lesson.status = incoming
-            # leave timestamps as-is for history
-        else:
-            return jsonify({"error": "status must be one of: pending, approved/published, rejected, archived"}), 400
-
-        db.session.commit()
-        return jsonify({
-            "id": lesson.id,
-            "title": lesson.title,
-            "status": lesson.status,
-            "published_at": lesson.published_at.isoformat() if lesson.published_at else None,
-            "archived_at": lesson.archived_at.isoformat() if lesson.archived_at else None,
-            "updated_at": lesson.updated_at.isoformat() if getattr(lesson, "updated_at", None) else None,
-        }), 200
-
 
     @app.route('/instructor/lessons/<int:lesson_id>/quiz/preview')
     @login_required
@@ -1269,118 +1157,6 @@ def register_routes(app):
             return jsonify({'ok': True, 'grade': grade})
         flash('Grade updated.', 'success')
         return redirect(url_for('manage_students', course_id=course.id))
-    
-    @app.route("/instructor/api/lessons/<int:lesson_id>/rubric", methods=["PUT"])
-    @login_required
-    def upsert_rubric(lesson_id):
-        if not _is_instructor_of_lesson(lesson_id):
-            abort(403)
-
-        payload = request.get_json(silent=True) or {}
-        title = (payload.get("title") or "Rubric").strip()
-        criteria = payload.get("criteria") or []  # [{description, max_points, order?}, ...]
-
-        if not criteria or not all(("description" in c and "max_points" in c) for c in criteria):
-            return jsonify({"error": "criteria must be a non-empty list of {description, max_points}"}), 400
-
-        rubric = Rubric.query.filter_by(lesson_id=lesson_id).first()
-        if not rubric:
-            rubric = Rubric(lesson_id=lesson_id, title=title)
-            db.session.add(rubric)
-            db.session.flush()
-        else:
-            rubric.title = title
-            # clear old criteria
-            RubricCriterion.query.filter_by(rubric_id=rubric.id).delete()
-
-        for i, c in enumerate(criteria):
-            rc = RubricCriterion(
-                rubric_id=rubric.id,
-                description=str(c["description"]).strip(),
-                max_points=int(c["max_points"]),
-                order=int(c.get("order", i)),
-            )
-            db.session.add(rc)
-
-        db.session.commit()
-        return jsonify({"rubric_id": rubric.id, "lesson_id": lesson_id, "title": rubric.title,
-                        "criteria_count": len(criteria)}), 200
-    
-    @app.route("/instructor/api/submissions/<int:submission_id>/grade", methods=["POST"])
-    @login_required
-    def grade_submission(submission_id):
-        # auth
-        sub = Submission.query.get_or_404(submission_id)
-        if not _is_instructor_of_lesson(sub.lesson_id):
-            abort(403)
-
-        rubric = Rubric.query.filter_by(lesson_id=sub.lesson_id).first()
-        if not rubric:
-            return jsonify({"error": "No rubric defined for this lesson"}), 400
-
-        payload = request.get_json(silent=True) or {}
-        items = payload.get("items") or []   # [{criterion_id, points, comment?}, ...]
-        feedback = payload.get("feedback") or ""
-        pass_threshold = float(payload.get("pass_threshold_percent", 50))
-
-        # validate against rubric
-        crits = {c.id: c for c in rubric.criteria}
-        if not items or not all(("criterion_id" in it and "points" in it) for it in items):
-            return jsonify({"error": "items must be a non-empty list of {criterion_id, points}"}), 400
-        for it in items:
-            cid = int(it["criterion_id"])
-            pts = int(it["points"])
-            if cid not in crits:
-                return jsonify({"error": f"criterion_id {cid} not in rubric"}), 400
-            if pts < 0 or pts > crits[cid].max_points:
-                return jsonify({"error": f"points for criterion {cid} must be 0..{crits[cid].max_points}"}), 400
-
-        # compute totals
-        max_points = sum(c.max_points for c in crits.values())
-        total_points = sum(int(it["points"]) for it in items)
-        percent = (total_points / max_points) * 100 if max_points else 0.0
-        passed = percent >= pass_threshold
-
-        # upsert Grade + detail rows
-        grade = Grade.query.filter_by(submission_id=submission_id).first()
-        if not grade:
-            grade = Grade(submission_id=submission_id, graded_by=current_user.id)
-            db.session.add(grade)
-            db.session.flush()
-        else:
-            GradeItem.query.filter_by(grade_id=grade.id).delete()
-
-        grade.total_points = total_points
-        grade.max_points = max_points
-        grade.percent = percent
-        grade.passed = passed
-        grade.feedback = feedback
-        grade.graded_by = current_user.id
-        grade.graded_at = datetime.utcnow()
-
-        for it in items:
-            db.session.add(GradeItem(
-                grade_id=grade.id,
-                criterion_id=int(it["criterion_id"]),
-                points=int(it["points"]),
-                comment=(it.get("comment") or "").strip() or None
-            ))
-
-        sub.status = "graded"   # mark submission state
-
-        db.session.commit()
-        return jsonify({
-            "submission_id": sub.id,
-            "student_id": sub.student_id,
-            "lesson_id": sub.lesson_id,
-            "total_points": grade.total_points,
-            "max_points": grade.max_points,
-            "percent": round(grade.percent, 2),
-            "passed": grade.passed,
-            "feedback": grade.feedback,
-            "graded_at": grade.graded_at.isoformat(),
-        }), 200
-
     
 
     def check_lesson_status_for_publish(course_id):

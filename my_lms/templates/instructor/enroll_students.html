@@ -10,6 +10,39 @@
       </div>
 
       <div class="card-body">
+        <!-- Currently Enrolled Students -->
+        {% set enrolled_ids = enrollments | map(attribute='student_id') | list %}
+        {% if enrollments and enrollments|length > 0 %}
+        <div class="mb-4">
+          <h6 class="fw-semibold text-dark mb-3">Currently Enrolled ({{ enrollments|length }})</h6>
+          <div class="list-group">
+            {% for e in enrollments %}
+              <div class="list-group-item d-flex justify-content-between align-items-center">
+                <div>
+                  <div class="fw-semibold">
+                    {{ e.student.first_name }} {{ e.student.last_name }}
+                    <span class="text-muted">(#{{ e.student.id }})</span>
+                  </div>
+                  <div class="small text-muted">{{ e.student.email }}</div>
+                </div>
+                <form method="POST"
+                      action="{{ url_for('instructor_remove_student_from_classroom', classroom_id=classroom.id, student_id=e.student.id) }}"
+                      onsubmit="return confirm('Remove {{ e.student.first_name }} {{ e.student.last_name }} from this classroom?');"
+                      class="d-inline">
+                  <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">
+                    <i class="fas fa-user-times me-1"></i>Remove
+                  </button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+          <hr class="my-4">
+        </div>
+        {% endif %}
+
+        <!-- Add New Students -->
+        <h6 class="fw-semibold text-dark mb-3">Add More Students</h6>
+        
         <form id="enrollForm"
               method="POST"
               action="{{ url_for('instructor_enroll_students', classroom_id=classroom.id) }}"
@@ -28,7 +61,6 @@
             <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
           </div>
 
-          {% set enrolled_ids = enrollments | map(attribute='student_id') | list %}
           {# Pre-filter: only show students NOT already enrolled #}
           {% set available_students = (students | rejectattr('id', 'in', enrolled_ids) | list) %}
 
