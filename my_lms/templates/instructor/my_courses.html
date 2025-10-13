@@ -155,6 +155,10 @@
                      class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
                     View Details
                   </a>
+                  <a href="{{ url_for('edit_course', course_id=course.id) }}"
+                     class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark">
+                    Edit Course
+                  </a>
                   <a href="{{ url_for('manage_students', course_id=course.id) }}"
                      class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
                     Manage Students
@@ -226,6 +230,10 @@
                   <a href="{{ url_for('view_course', course_id=course.id) }}"
                      class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
                     View Details
+                  </a>
+                  <a href="{{ url_for('edit_course', course_id=course.id) }}"
+                     class="btn btn-outline-warning btn-sm rounded-pill shadow text-dark">
+                    Edit Course
                   </a>
                   <a href="{{ url_for('manage_students', course_id=course.id) }}"
                      class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">

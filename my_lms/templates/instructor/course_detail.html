@@ -21,10 +21,12 @@
         <span id="grade-badge" class="badge bg-secondary rounded-pill">Grade: —</span>
         <span id="completion-badge" class="badge bg-warning text-dark rounded-pill">Status: In Progress</span>
         <span class="badge bg-primary rounded-pill fs-6">{{ course.credits }} Credits</span>
+        {% if course.status in ['draft', 'approved', 'archived'] %}
         <button class="btn btn-outline-primary rounded-pill"
                 data-bs-toggle="modal" data-bs-target="#editCourseModal">
-          Edit
+          <i class="fas fa-edit"></i> Edit
         </button>
+        {% endif %}
       </div>
     </div>
 
@@ -126,18 +128,35 @@
           <div class="card-body d-grid gap-2">
             <a href="{{ url_for('course_lessons', course_id=course.id) }}"
                class="btn btn-outline-primary rounded-pill shadow text-dark">
-              Manage Lessons
+              <i class="fas fa-book"></i> Manage Lessons
             </a>
 
             {% if course.status in ['approved', 'archived'] %}
               <a href="{{ url_for('manage_students', course_id=course.id) }}"
                  class="btn btn-outline-info rounded-pill shadow text-dark">
-                Manage Students
+                <i class="fas fa-users"></i> Manage Students
               </a>
             {% else %}
               <button class="btn btn-outline-info rounded-pill shadow text-dark" disabled title="Only available after approval">
-                Manage Students (Locked)
+                <i class="fas fa-lock"></i> Manage Students (Locked)
               </button>
+            {% endif %}
+
+            <!-- Status Toggle: Archive/Republish -->
+            {% if course.status == 'approved' %}
+              <form method="POST" action="{{ url_for('archive_course', course_id=course.id) }}" 
+                    onsubmit="return confirm('Are you sure you want to archive this course? It will no longer be visible to students.');">
+                <button type="submit" class="btn btn-outline-warning rounded-pill shadow text-dark w-100">
+                  <i class="fas fa-archive"></i> Archive Course
+                </button>
+              </form>
+            {% elif course.status == 'archived' %}
+              <form method="POST" action="{{ url_for('republish_course', course_id=course.id) }}"
+                    onsubmit="return confirm('Are you sure you want to republish this course? It will become visible to students again.');">
+                <button type="submit" class="btn btn-outline-success rounded-pill shadow text-dark w-100">
+                  <i class="fas fa-redo"></i> Republish Course
+                </button>
+              </form>
             {% endif %}
           </div>
         </div>
@@ -149,7 +168,7 @@
   </div>
 </div>
 
-<!-- Edit Course Modal (UI only; backend to wire action) -->
+<!-- Edit Course Modal -->
 <div class="modal fade" id="editCourseModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content rounded-4">
@@ -158,19 +177,18 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <form method="POST" action="">
-        {# TODO: backend sets proper POST action; keep empty to avoid BuildError #}
+      <form method="POST" action="{{ url_for('edit_course', course_id=course.id) }}">
         <div class="modal-body">
           <div class="mb-3">
             <label for="courseTitle" class="form-label">Title</label>
             <input id="courseTitle" name="title" class="form-control rounded-pill"
-                   value="{{ course.title }}" required maxlength="120">
+                   value="{{ course.title }}" required maxlength="200">
           </div>
 
           <div class="mb-3">
             <label for="courseDesc" class="form-label">Description</label>
             <textarea id="courseDesc" name="description" rows="5"
-                      class="form-control">{{ course.description }}</textarea>
+                      class="form-control">{{ course.description or '' }}</textarea>
           </div>
         </div>
 

@@ -966,18 +966,20 @@ def register_routes(app):
     @login_required
     def edit_course(course_id):
         """
-        Edit a draft course
+        Edit a course (draft, published, or archived)
+        Instructors can update title and description for courses in any status
         """
         # Only approved instructor can visit
         if current_user.role != 'instructor' or current_user.status != 'approved':
             flash('Access denied. Approved instructors only.', 'danger')
             return redirect(url_for('home'))
         
-        # Check the course to ensure it belongs to the current instructor and is draft
+        # Check the course to ensure it belongs to the current instructor
+        # Allow editing for draft, approved (published), and archived courses
         course = Course.query.filter(
             Course.id == course_id,
             Course.instructor_id == current_user.id,
-            Course.status == 'draft'
+            Course.status.in_(['draft', 'approved', 'archived'])
         ).first_or_404()
         
         if request.method == 'POST':
@@ -995,13 +997,13 @@ def register_routes(app):
             if errors:
                 return render_template('instructor/edit_course.html', course=course)
             
-            # Update course (keep existing credits value)
+            # Update course (keep existing credits value and status)
             course.title = title
             course.description = description
             db.session.commit()
             
             flash(f'Course "{title}" updated successfully!', 'success')
-            return redirect(url_for('my_courses'))
+            return redirect(url_for('view_course', course_id=course.id))
         
         return render_template('instructor/edit_course.html', course=course)
 
@@ -1092,7 +1094,7 @@ def register_routes(app):
         db.session.commit()
         
         flash(f'Course "{course.title}" archived successfully!', 'success')
-        return redirect(url_for('my_courses'))
+        return redirect(url_for('view_course', course_id=course.id))
     
     @app.route('/instructor/courses/<int:course_id>/republish', methods=['POST'])
     @login_required
@@ -1113,7 +1115,7 @@ def register_routes(app):
         ok, bad = check_lesson_status_for_publish(course_id)
         if not ok:
             flash(f'Cannot republish. Lesson "{bad.title}" is {bad.status}.', 'danger')
-            return redirect(url_for('my_courses'))
+            return redirect(url_for('view_course', course_id=course.id))
 
         course.status = 'approved'            # visible again
         course.published_at = datetime.utcnow()
@@ -1121,7 +1123,7 @@ def register_routes(app):
         db.session.commit()
 
         flash(f'Course "{course.title}" republished successfully!', 'success')
-        return redirect(url_for('my_courses'))
+        return redirect(url_for('view_course', course_id=course.id))
 
     
     @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
@@ -1171,5 +1173,4 @@ def register_routes(app):
             if lesson.status in ['pending', 'rejected']:
                 return False, lesson
         return True, None
-    
     
