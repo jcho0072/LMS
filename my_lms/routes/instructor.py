@@ -2,7 +2,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
-from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson
+from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Classroom, ClassroomEnrollment
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -49,6 +49,30 @@ def recompute_course_credits(course_id: int) -> None:
     if course is not None:
         course.credits = int(total or 0)
         db.session.commit()
+
+def _owns_classroom(classroom_id: int):
+    """
+    Return classroom if current user (instructor/admin) owns it; else None.
+    """
+    c = Classroom.query.get_or_404(classroom_id)
+    if current_user.role == "admin":
+        return c
+    if current_user.role == "instructor" and current_user.status == "approved" and c.instructor_id == current_user.id:
+        return c
+    return None
+
+def _notify_enrollment(student: User, classroom: Classroom):
+    """
+    Stub: plug into your email/notification system here.
+    For now, no-op or add a DB Notification row if you have that model.
+    """
+    # Example if you have Notification model:
+    # from models import Notification
+    # db.session.add(Notification(user_id=student.id, message=f'You were enrolled in "{classroom.name}".'))
+    # (Don’t commit here; caller will commit.)
+    pass
+
+
 
 def register_routes(app):
     """
@@ -1173,4 +1197,99 @@ def register_routes(app):
             if lesson.status in ['pending', 'rejected']:
                 return False, lesson
         return True, None
+    
+    # -----------------------
+    # Classroom roster APIs (list/add/remove)
+    # -----------------------
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students", methods=["GET"])
+    @login_required
+    def list_classroom_students_api(classroom_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        rows = (
+            db.session.query(ClassroomEnrollment, User)
+            .join(User, ClassroomEnrollment.student_id == User.id)
+            .filter(ClassroomEnrollment.classroom_id == classroom_id)
+            .order_by(User.first_name.asc(), User.last_name.asc())
+            .all()
+        )
+        roster = [{
+            "student_id": u.id,
+            "name": f"{u.first_name} {u.last_name}".strip(),
+            "email": u.email,
+            # if you later add status/must_reenroll columns, include them here:
+            # "status": getattr(e, "status", "active"),
+            # "must_reenroll": bool(getattr(e, "must_reenroll", False)),
+            "enrolled_at": e.enrolled_at.isoformat() if e.enrolled_at else None,
+            "role": e.role,
+            "active": bool(e.active),
+        } for e, u in rows]
+        return jsonify({"classroom_id": classroom_id, "students": roster}), 200
+    
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students", methods=["POST"])
+    @login_required
+    def add_classroom_students_api(classroom_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        payload = request.get_json(silent=True) or {}
+        ids = payload.get("student_ids") or []
+        if not ids or not all(isinstance(i, int) for i in ids):
+            return jsonify({"error": "student_ids must be a non-empty list of integers"}), 400
+
+        # Only approved students
+        students = (
+            User.query
+            .filter(User.id.in_(ids), User.role == "student", User.status == "approved")
+            .all()
+        )
+        valid_ids = {s.id for s in students}
+        if not valid_ids:
+            return jsonify({"added": [], "skipped": ids, "reason": "no valid students"}), 200
+
+        # Avoid duplicates
+        existing = {
+            e.student_id
+            for e in ClassroomEnrollment.query.filter(
+                ClassroomEnrollment.classroom_id == classroom_id,
+                ClassroomEnrollment.student_id.in_(list(valid_ids))
+            ).all()
+        }
+
+        added = []
+        for s in students:
+            if s.id in existing:
+                continue
+            db.session.add(ClassroomEnrollment(
+                classroom_id=classroom_id,
+                student_id=s.id,
+                role="student",
+                active=True
+            ))
+            added.append(s.id)
+            _notify_enrollment(s, classroom)
+
+        db.session.commit()
+        skipped = [i for i in ids if i not in added]
+        return jsonify({"added": added, "skipped": skipped}), 200
+
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students/<int:student_id>", methods=["DELETE"])
+    @login_required
+    def remove_classroom_student_api(classroom_id, student_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        e = ClassroomEnrollment.query.filter_by(
+            classroom_id=classroom_id, student_id=student_id
+        ).first()
+        if not e:
+            return jsonify({"removed": False}), 200
+
+        db.session.delete(e)
+        db.session.commit()
+        return jsonify({"removed": True}), 200
     
