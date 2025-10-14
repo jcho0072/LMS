@@ -2,7 +2,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
-from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Classroom, ClassroomEnrollment
+from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Classroom, ClassroomEnrollment, Notification
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -63,14 +63,23 @@ def _owns_classroom(classroom_id: int):
 
 def _notify_enrollment(student: User, classroom: Classroom):
     """
-    Stub: plug into your email/notification system here.
-    For now, no-op or add a DB Notification row if you have that model.
+    Create an in-app notification for a newly enrolled student.
     """
-    # Example if you have Notification model:
-    # from models import Notification
-    # db.session.add(Notification(user_id=student.id, message=f'You were enrolled in "{classroom.name}".'))
-    # (Don’t commit here; caller will commit.)
-    pass
+    title = f'Enrolled in "{classroom.name}"'
+    msg = (
+        f'You have been enrolled in the classroom "{classroom.name}". '
+        f'Course ID: {classroom.course_id}.'
+    )
+    n = Notification(
+        user_id=student.id,
+        title=title,
+        message=msg,
+        notification_type="classroom_enrollment",
+        related_classroom_id=classroom.id,
+        related_course_id=classroom.course_id,
+        is_read=False,
+    )
+    db.session.add(n)
 
 
 

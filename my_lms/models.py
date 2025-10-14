@@ -121,15 +121,21 @@ class Lesson(db.Model):
     video_url = db.Column(db.String(500))
     file_path = db.Column(db.String(500))
     order = db.Column(db.Integer, default=0)
-    deadline = db.Column(db.DateTime)  # OK to keep even if not shown in UI
+    deadline = db.Column(db.DateTime)  
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     updated_at = db.Column(db.DateTime, default=db.func.current_timestamp(),
-                           onupdate=db.func.current_timestamp())  # NEW: for UI/cache freshness
-    status = db.Column(db.String(20), default='pending')  # pending | approved | rejected | archived
-    published_at = db.Column(db.DateTime)   # NEW: set when status => approved
-    archived_at = db.Column(db.DateTime)    # NEW: set when status => archived
+                           onupdate=db.func.current_timestamp())  
+    status = db.Column(db.String(20), default='pending')  
+    published_at = db.Column(db.DateTime)   
+    archived_at = db.Column(db.DateTime)    
     original_version_id = db.Column(db.Integer, db.ForeignKey('lessons.id'))
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    grading_policy = db.Column(
+        db.Enum("auto_quiz","manual_rubric","mixed", name="lesson_grading_policy"),
+        nullable=False, server_default="manual_rubric"
+    )
+    pass_percent = db.Column(db.Float, nullable=True)  # lesson-level hurdle threshold
+    rubric = db.relationship('Rubric', back_populates='lesson', uselist=False)
 
     instructor = db.relationship('User', backref=db.backref('lessons_created', lazy=True))
     quiz = db.relationship('Quiz', backref='lesson', uselist=False, cascade='all, delete-orphan')
