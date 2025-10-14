@@ -372,6 +372,19 @@ class Grade(db.Model):
     # relationship
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 
+    def recalc(self):
+        self.total_points = sum(it.points for it in self.items)
+        # prefer rubric-level max if available, otherwise sum items' criterion caps
+        r = self.submission.lesson.rubric if self.submission and self.submission.lesson else None
+        rubric_max = (r.total_max_points if r else sum(getattr(it.criterion, "max_points", 0)
+                                                       for it in self.items))
+        self.max_points = rubric_max or 0
+        self.percent = (self.total_points / self.max_points * 100.0) if self.max_points else 0.0
+        # pass threshold: lesson > rubric > default 50%
+        threshold = (self.submission.lesson.pass_percent
+                     or (r.pass_percent if r else None) or 50.0)
+        self.passed = self.percent >= threshold
+
 class GradeItem(db.Model):
     __tablename__ = "grade_items"
     id = db.Column(db.Integer, primary_key=True)
@@ -379,8 +392,10 @@ class GradeItem(db.Model):
     criterion_id = db.Column(db.Integer, db.ForeignKey("rubric_criteria.id"), nullable=False)
     points = db.Column(db.Integer, nullable=False)
     comment = db.Column(db.String(500))
+    criterion = db.relationship("RubricCriterion")
     __table_args__ = (
         CheckConstraint("points >= 0", name="ck_gradeitem_points_nonneg"),
+        UniqueConstraint("grade_id","criterion_id", name="uq_gradeitem_grade_criterion"),
     )
 
 
