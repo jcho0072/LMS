@@ -317,7 +317,9 @@ class ClassroomEnrollment(db.Model):
 class Rubric(db.Model):
     __tablename__ = "rubrics"
     id = db.Column(db.Integer, primary_key=True)
-    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), nullable=False, unique=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"),
+                          nullable=False, unique=True, index=True)
+    lesson = db.relationship('Lesson', back_populates='rubric')
     title = db.Column(db.String(200), nullable=False, default="Default Rubric")
     pass_percent = db.Column(db.Float, nullable=True)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
@@ -336,7 +338,7 @@ class Rubric(db.Model):
 class RubricCriterion(db.Model):
     __tablename__ = "rubric_criteria"
     id = db.Column(db.Integer, primary_key=True)
-    rubric_id = db.Column(db.Integer, db.ForeignKey("rubrics.id"), nullable=False,  ondelete="CASCADE", index=True)
+    rubric_id = db.Column(db.Integer, db.ForeignKey("rubrics.id", ondelete="CASCADE"), nullable=False, index=True)
     description = db.Column(db.String(500), nullable=False)
     max_points = db.Column(db.Integer, nullable=False)
     order = db.Column(db.Integer, nullable=False, default=0)
@@ -349,7 +351,10 @@ class Submission(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
-    content_url = db.Column(db.String(500))     # file upload, or
+    submission_id = db.Column(db.Integer, db.ForeignKey("submissions.id", ondelete="CASCADE"),
+                              nullable=False, unique=True, index=True)
+    submission = db.relationship("Submission", backref=db.backref("grade", uselist=False))
+    content_url = db.Column(db.String(500))     # file upload
     content_text = db.Column(db.Text)           # text answer
     status = db.Column(db.String(20), nullable=False, default="submitted")  # submitted | graded
     submitted_at = db.Column(db.DateTime, default=db.func.current_timestamp(), nullable=False)
@@ -374,13 +379,12 @@ class Grade(db.Model):
 
     def recalc(self):
         self.total_points = sum(it.points for it in self.items)
-        # prefer rubric-level max if available, otherwise sum items' criterion caps
         r = self.submission.lesson.rubric if self.submission and self.submission.lesson else None
         rubric_max = (r.total_max_points if r else sum(getattr(it.criterion, "max_points", 0)
                                                        for it in self.items))
         self.max_points = rubric_max or 0
         self.percent = (self.total_points / self.max_points * 100.0) if self.max_points else 0.0
-        # pass threshold: lesson > rubric > default 50%
+        
         threshold = (self.submission.lesson.pass_percent
                      or (r.pass_percent if r else None) or 50.0)
         self.passed = self.percent >= threshold
@@ -388,8 +392,8 @@ class Grade(db.Model):
 class GradeItem(db.Model):
     __tablename__ = "grade_items"
     id = db.Column(db.Integer, primary_key=True)
-    grade_id = db.Column(db.Integer, db.ForeignKey("grades.id"), nullable=False, index=True)
-    criterion_id = db.Column(db.Integer, db.ForeignKey("rubric_criteria.id"), nullable=False)
+    grade_id = db.Column(db.Integer, db.ForeignKey("grades.id", ondelete="CASCADE"), nullable=False, index=True)
+    criterion_id = db.Column(db.Integer, db.ForeignKey("rubric_criteria.id", ondelete="CASCADE"), nullable=False, index=True)
     points = db.Column(db.Integer, nullable=False)
     comment = db.Column(db.String(500))
     criterion = db.relationship("RubricCriterion")

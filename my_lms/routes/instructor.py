@@ -1,8 +1,8 @@
-from flask import render_template, redirect, url_for, flash, request
+from flask import render_template, redirect, url_for, flash, request, abort
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
-from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Classroom, ClassroomEnrollment, Notification
+from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, Classroom, ClassroomEnrollment, Notification, Rubric, RubricCriterion
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -1301,4 +1301,44 @@ def register_routes(app):
         db.session.delete(e)
         db.session.commit()
         return jsonify({"removed": True}), 200
+    
+    @app.route("/instructor/lessons/<int:lesson_id>/rubric", methods=["GET", "POST"])
+    @login_required
+    def instructor_edit_rubric(lesson_id):
+        # Only instructors allowed
+        if current_user.role != "instructor":
+            abort(403)
+        
+        lesson = Lesson.query.get_or_404(lesson_id)
+
+        # Check instructor owns this lesson
+        if lesson.instructor_id != current_user.id:
+            abort(403)
+
+        # Handle POST: create/update rubric
+        if request.method == "POST":
+            title = request.form.get("title", "Essay Rubric")
+            pass_percent = float(request.form.get("pass_percent", 60.0))
+
+            # Delete old rubric if exists (for simplicity)
+            existing = Rubric.query.filter_by(lesson_id=lesson.id).first()
+            if existing:
+                db.session.delete(existing)
+                db.session.commit()
+
+            # --- YOUR SNIPPET GOES HERE ---
+            rubric = Rubric(lesson_id=lesson.id, title=title, pass_percent=pass_percent)
+            db.session.add_all([
+                rubric,
+                RubricCriterion(rubric=rubric, description="Thesis clarity", max_points=10, order=1),
+                RubricCriterion(rubric=rubric, description="Evidence & analysis", max_points=15, order=2),
+                RubricCriterion(rubric=rubric, description="Structure & style", max_points=10, order=3),
+            ])
+            db.session.commit()
+            flash("Rubric created successfully.", "success")
+            return redirect(url_for("instructor_edit_rubric", lesson_id=lesson.id))
+
+        # Handle GET: show rubric (if exists)
+        rubric = Rubric.query.filter_by(lesson_id=lesson.id).first()
+        return render_template("instructor/edit_rubric.html", lesson=lesson, rubric=rubric)
     
