@@ -319,17 +319,24 @@ class Rubric(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), nullable=False, unique=True)
     title = db.Column(db.String(200), nullable=False, default="Default Rubric")
+    pass_percent = db.Column(db.Float, nullable=True)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     updated_at = db.Column(db.DateTime, default=db.func.current_timestamp(),
                            onupdate=db.func.current_timestamp())
     # relationship
     criteria = db.relationship("RubricCriterion", backref="rubric",
                                cascade="all, delete-orphan", lazy=True, order_by="RubricCriterion.order")
+    
+    @property
+    def total_max_points(self) -> int:
+        return sum(c.max_points for c in self.criteria)
+    
+
 
 class RubricCriterion(db.Model):
     __tablename__ = "rubric_criteria"
     id = db.Column(db.Integer, primary_key=True)
-    rubric_id = db.Column(db.Integer, db.ForeignKey("rubrics.id"), nullable=False)
+    rubric_id = db.Column(db.Integer, db.ForeignKey("rubrics.id"), nullable=False,  ondelete="CASCADE", index=True)
     description = db.Column(db.String(500), nullable=False)
     max_points = db.Column(db.Integer, nullable=False)
     order = db.Column(db.Integer, nullable=False, default=0)
