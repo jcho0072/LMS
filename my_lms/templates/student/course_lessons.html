@@ -26,10 +26,10 @@
       <div class="d-flex align-items-center gap-2">
         <span id="grade-badge" class="badge rounded-pill bg-secondary">
           Grade:
-          {% if enrollment.grade is not none %}{{ enrollment.grade }}%{% else %}—{% endif %}
+          {% if enrollment and enrollment.grade is not none %}{{ enrollment.grade }}%{% else %}—{% endif %}
         </span>
 
-        {% set s = (enrollment.status or 'in_progress') %}
+        {% set s = (enrollment.status if enrollment and enrollment.status else 'in_progress') %}
         <span id="completion-badge" class="badge rounded-pill
           {% if s == 'pass' %}bg-success
           {% elif s == 'fail' %}bg-danger
@@ -42,13 +42,6 @@
 
         <span class="badge bg-primary rounded-pill">{{ course.credits }} Credits</span>
       </div>
-    </div>
-
-    <!-- Instructor -->
-    <div class="alert alert-light border shadow-sm rounded-4">
-      <strong class="text-dark">Instructor:</strong>
-      {% if course.instructor.title %}{{ course.instructor.title }} {% endif %}
-      {{ course.instructor.first_name }} {{ course.instructor.last_name }}
     </div>
 
     <!-- Pretty progress -->
@@ -67,6 +60,9 @@
                aria-valuenow="{{ progress_pct or 0 }}">
             <span id="progress-label">0%</span>
           </div>
+        </div>
+        <div class="mt-2 text-muted small">
+          <em>Progress updates only after <strong>manual grading</strong> for quizzes.</em>
         </div>
       </div>
     </div>
@@ -106,10 +102,10 @@
           <div class="list-group list-group-flush">
             {% for lesson in lessons %}
               {% set unlocked = unlock_map.get(lesson.id, loop.index0 == 0) %}
+              {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
 
               <div class="list-group-item py-3 {% if not unlocked %}opacity-75{% endif %}"
-                   data-lesson
-                   data-lesson-id="{{ lesson.id }}"
+                   data-lesson data-lesson-id="{{ lesson.id }}"
                    data-order="{{ lesson.order or loop.index }}"
                    data-has-quiz="{{ '1' if lesson.quiz else '0' }}"
                    {% if lesson.deadline %}data-deadline="{{ lesson.deadline.isoformat() }}"{% endif %}>
@@ -136,7 +132,6 @@
                       {% endif %}
                     </h6>
 
-                    <!-- Content type badges -->
                     <p class="mb-1 text-muted">
                       {% if lesson.content %}<span class="badge bg-info text-dark me-1">Text</span>{% endif %}
                       {% if lesson.video_url %}<span class="badge bg-warning text-dark me-1">Video</span>{% endif %}
@@ -144,7 +139,6 @@
                       {% if lesson.quiz %}<span class="badge bg-primary me-1">Quiz</span>{% endif %}
                     </p>
 
-                    <!-- Deadline -->
                     {% if lesson.deadline %}
                       <div class="mt-1">
                         <strong>Deadline:</strong>
@@ -162,7 +156,7 @@
                     {% if not unlocked %}
                       <div class="mt-2 small text-muted" data-unlock-hint>
                         <i class="fas fa-info-circle me-1"></i>
-                        Complete the previous lesson and reach at least <strong>50%</strong> to unlock this lesson.
+                        Complete the previous lesson (and receive a <strong>passing manual grade</strong> if it’s a quiz) to unlock this lesson.
                       </div>
                     {% endif %}
                   </div>
@@ -171,25 +165,27 @@
                   <div class="d-flex align-items-center gap-2 flex-wrap">
                     <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
                        class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark {% if not unlocked %}disabled{% endif %}"
-                       aria-disabled="{{ 'true' if not unlocked else 'false' }}"
-                       data-action="open-lesson"
-                       data-lesson-id="{{ lesson.id }}">
+                       aria-disabled="{{ 'true' if not unlocked else 'false' }}">
                       View Lesson
                     </a>
 
                     {% if lesson.quiz %}
-                      {% set submission = lesson.submissions|selectattr('student_id', 'equalto', current_user.id)|first %}
                       {% if submission %}
-                        <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
-                           class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark">
-                          Results ({{ submission.score }}%)
-                        </a>
+                        {% if submission.score is not none %}
+                          <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
+                             class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
+                            View Results
+                          </a>
+                        {% else %}
+                          <a href="{{ url_for('quiz_results', submission_id=submission.id) }}"
+                             class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                            Submitted — Awaiting Grading
+                          </a>
+                        {% endif %}
                       {% else %}
                         {% if unlocked and not (lesson.deadline and lesson.deadline < now) %}
                           <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}"
-                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark"
-                             data-action="take-quiz"
-                             data-lesson-id="{{ lesson.id }}">
+                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
                             Take Quiz
                           </a>
                         {% endif %}

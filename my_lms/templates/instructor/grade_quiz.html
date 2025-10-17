@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Grade Submission - {{ lesson.title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-10 col-lg-8">
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #198754;">
+        <h4 class="card-title mb-0">Grade: {{ lesson.quiz.title }}</h4>
+        <small class="text-muted">Student ID: {{ submission.student_id }}</small>
+      </div>
+      <div class="card-body">
+        <form method="post">
+          {% for a in submission.answers %}
+            <div class="mb-3 border rounded-3 p-3">
+              <div class="mb-1"><strong>Q{{ loop.index }}.</strong> {{ a.question.question_text }}</div>
+              <div class="mb-2"><strong>Answer:</strong> {{ a.option_text or a.answer_value }}</div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox"
+                       id="ans{{ a.id }}" name="answer_{{ a.id }}"
+                       {% if a.is_correct %}checked{% endif %}>
+                <label class="form-check-label" for="ans{{ a.id }}">Mark correct</label>
+              </div>
+            </div>
+          {% endfor %}
+
+          <div class="mb-3">
+            <label for="score_percent" class="form-label">Overall Score (%)</label>
+            <input type="number" step="0.01" min="0" max="100"
+                   class="form-control" id="score_percent" name="score_percent"
+                   value="{{ submission.score if submission.score is not none else '' }}"
+                   placeholder="e.g., 78.5">
+            <small class="text-muted">This value controls unlocking and progress.</small>
+          </div>
+
+          <div class="d-grid gap-2 d-md-flex justify-content-end">
+            <button type="submit" class="btn btn-success rounded-pill">Save Grade</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4 mt-3">
+      <div class="card-body">
+        <a href="{{ url_for('view_course_lessons', course_id=submission.course_id) }}"
+           class="btn btn-outline-primary rounded-pill">Back to Course</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
