@@ -206,24 +206,13 @@
                       </div>
                     </div>
 
-                    {# Wire your grading route when ready:
-                       action="{{ url_for('instructor_review_submission',
-                           course_id=course.id, lesson_id=lesson.id, student_id=sid,
-                           submission_id=row.id if row.id is defined else None) }}"
-                       Using empty action to avoid BuildError while backend isn't wired.
-                    #}
-                    <form method="GET" action="">
-                      <input type="hidden" name="course_id"  value="{{ course.id if course else '' }}">
-                      <input type="hidden" name="lesson_id"  value="{{ lesson.id }}">
-                      <input type="hidden" name="student_id" value="{{ sid }}">
-                      {% if row.id is defined %}
-                        <input type="hidden" name="submission_id" value="{{ row.id }}">
-                      {% endif %}
-                      <button type="submit"
-                              class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow">
-                        Review answers / Grade
-                      </button>
-                    </form>
+                    {% for submission, student in submissions %}
+                      <form method="GET" action="{{ url_for('grading.grade_submission', submission_id=submission.id) }}">
+                        <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow">
+                          Review answers / Grade
+                        </button>
+                      </form>
+                    {% endfor %}
                   </div>
                 {% endfor %}
               {% endif %}

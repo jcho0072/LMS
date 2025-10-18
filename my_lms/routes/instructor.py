@@ -588,18 +588,29 @@ def register_routes(app):
     @app.route('/instructor/lessons/<int:lesson_id>')
     @login_required
     def view_lesson(lesson_id):
-        """
-        View the details of the lesson
-        """
-        # Find out the lesson
         lesson = Lesson.query.get_or_404(lesson_id)
-        
-        # Check if the lesson belongs to the current instructor
-        if lesson.instructor_id != current_user.id or current_user.role != 'instructor':
+
+        # Gate: only instructor who owns it
+        if current_user.role != 'instructor' or lesson.instructor_id != current_user.id:
             flash('Access denied.', 'danger')
             return redirect(url_for('home'))
-        
-        return render_template('instructor/view_lesson.html', lesson=lesson, now=datetime.now())
+
+        submissions = []
+        if lesson.quiz:
+            submissions = (
+                db.session.query(QuizSubmission, User)
+                .join(User, QuizSubmission.student_id == User.id)
+                .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+                .order_by(QuizSubmission.submitted_at.desc())
+                .all()
+            )
+
+        return render_template(
+            'instructor/view_lesson.html',
+            lesson=lesson,
+            submissions=submissions
+        )
+
 
     @app.route('/instructor/lessons')
     @login_required

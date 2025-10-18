@@ -36,14 +36,29 @@
                 </tr>
               </thead>
               <tbody>
-                {% for sub, stu in submissions %}
+                {% for submission, student in submissions %}
                   <tr>
-                    <td>{{ stu.first_name }} {{ stu.last_name }} <span class="text-muted">#{{ stu.id }}</span></td>
-                    <td class="text-nowrap">{{ sub.submitted_at|kltime if sub.submitted_at else '—' }}</td>
-                    <td class="text-center">{{ sub.score if sub.score is not none else '—' }}</td>
+                    <td>{{ student.username }}</td>
+                    <td>{{ submission.submitted_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+
+                    <!-- Score column -->
+                    <td class="text-center">
+                      {% if submission.score is not none %}
+                        {{ submission.score }}
+                      {% else %}
+                        <span class="text-muted">Not graded</span>
+                      {% endif %}
+                    </td>
+
+                    <!-- Action column -->
                     <td class="text-end">
-                      <a href="#" class="btn btn-sm btn-outline-primary rounded-pill">
-                        Review / Grade
+                      <a href="{{ url_for('grading.grade_submission', submission_id=submission.id) }}"
+                        class="btn btn-sm btn-outline-primary rounded-pill">
+                        {% if submission.score is not none %}
+                          Regrade
+                        {% else %}
+                          Grade
+                        {% endif %}
                       </a>
                     </td>
                   </tr>
