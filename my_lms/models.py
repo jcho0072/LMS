@@ -199,8 +199,12 @@ class QuizQuestion(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     question_text = db.Column(db.Text, nullable=False)
-    question_type = db.Column(db.String(20), default="multiple_choice")  # multiple_choice | true_false
-    order = db.Column(db.Integer, default=0)
+    question_type = db.Column(
+        db.Enum("short_answer", "paragraph", name="quiz_question_type"),
+        nullable=False,
+        server_default="short_answer") # updated to free text short answer questions instead of mcq
+
+    order = db.Column(db.Integer, nullable = 0, default=0)
     quiz_id = db.Column(
         db.Integer, db.ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False
     )
@@ -242,7 +246,19 @@ class QuizSubmission(db.Model):
     lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False)
     course_id = db.Column(db.Integer, db.ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
 
+    status = db.Column(
+        db.Enum("draft", "submitted", "graded", name="quiz_submission_status"),
+        nullable=False,
+        server_default="draft",
+    )
+    attempt_no = db.Column(db.Integer, nullable=False, server_default="1")
+    submitted_at = db.Column(db.DateTime(timezone=True))
+    graded_at = db.Column(db.DateTime(timezone=True))
+    graded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    total_score = db.Column(db.Float, nullable=False, server_default="0")
+
     student = db.relationship("User", backref=db.backref("quiz_submissions", lazy=True))
+    grader = db.relationship("User", foreign_keys=[graded_by])
     quiz = db.relationship("Quiz", backref=db.backref("submissions", lazy=True))
     lesson = db.relationship("Lesson", backref=db.backref("quiz_submissions", lazy=True))
     course = db.relationship("Course", backref=db.backref("quiz_submissions", lazy=True))
@@ -256,6 +272,11 @@ class QuizSubmission(db.Model):
         uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("quiz_id", "student_id", "attempt_no", name="uq_quiz_submission_attempt"),
+        CheckConstraint("attempt_no >= 1", name="ck_quiz_attempt_no"),
     )
 
     def __repr__(self) -> str:
@@ -279,7 +300,15 @@ class QuizAnswer(db.Model):
         db.Integer, db.ForeignKey("quiz_questions.id", ondelete="CASCADE"), nullable=False
     )
 
+    answer_text = db.Column(db.Text)      # no word limit
+    score = db.Column(db.Float)           # nullable until graded
+    feedback = db.Column(db.Text)
+
     question = db.relationship("QuizQuestion", backref=db.backref("answers", lazy=True))
+
+    __table_args__ = (
+        CheckConstraint("score IS NULL OR score >= 0", name="ck_quiz_answer_score_nonneg"),
+    )
 
     def __repr__(self) -> str:
         return f"<QuizAnswer {self.answer_value} - {'Correct' if self.is_correct else 'Incorrect'}>"
