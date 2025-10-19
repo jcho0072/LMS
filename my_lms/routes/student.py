@@ -781,10 +781,11 @@ def register_routes(app):
         answers = {a.question_id: a for a in sub.answers}
         questions = (
             AssignmentQuestion.query
+            .options(selectinload(AssignmentQuestion.options))
             .filter_by(assignment_id=sub.assignment_id)
             .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
             .all()
-        )
+            )
 
         return render_template(
             "student/assignment_submission_view.html",
