@@ -25,6 +25,8 @@ from models import (
     AssignmentQuestion,
     AssignmentSubmission,
     AssignmentAnswer,
+    AssignmentOption,
+    AssignmentResource
 )
 from utils.file_handling import save_uploaded_file
 
@@ -352,7 +354,7 @@ def register_routes(app):
                 flash("You must re-enroll in this course to continue after failing.", "danger")
                 return redirect(url_for("student_my_courses"))
 
-            # 🔒 Lock check
+            # Lock check
             if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
                 flash("This quiz is locked. Complete the previous lesson to unlock.", "warning")
                 return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
@@ -541,21 +543,35 @@ def register_routes(app):
             flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
             return redirect(url_for("student_my_courses"))
 
-        # 🔒 Lock check
+        # Lock check
         if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
             flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
-        assignment = lesson.assignment
+        assignment = (
+        db.session.query(Assignment)
+        .options(
+            selectinload(Assignment.questions).selectinload(AssignmentQuestion.options),
+            # if you have Assignment.resources:
+            selectinload(Assignment.resources),
+        )
+        .filter(Assignment.lesson_id == lesson_id)
+        .first()
+    )
         if not assignment:
             flash("This lesson does not have an assignment.", "danger")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
+        # Students must not see unpublished assignments (instructors can preview)
+        if current_user.role == "student" and not getattr(assignment, "is_published", False):
+            flash("This assignment is not published yet.", "warning")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
         existing_submission = AssignmentSubmission.query.filter_by(
-            assignment_id=assignment.id,
-            student_id=current_user.id,
-            lesson_id=lesson_id,
-            course_id=course_with_lesson.id,
+        assignment_id=assignment.id,
+        student_id=current_user.id,
+        lesson_id=lesson_id,
+        course_id=course_with_lesson.id,
         ).first()
 
         graded = False
@@ -568,6 +584,12 @@ def register_routes(app):
             )
             graded = grade is not None
 
+        # Visible pre-attempt resources (resources before attempting assignment such as summary sheet)
+        resources = []
+        if hasattr(assignment, "resources") and assignment.resources:
+            resources = [r for r in assignment.resources if getattr(r, "is_visible", True)]
+            resources.sort(key=lambda r: getattr(r, "sort_order", 0))
+
         return render_template(
             "student/assignment_view.html",
             lesson=lesson,
@@ -577,6 +599,7 @@ def register_routes(app):
             existing_submission=existing_submission,
             graded=graded,
             grade=grade,
+            resources=resources,
             deadline_passed=_deadline_passed(lesson.deadline),
             now=datetime.now(),
         )
