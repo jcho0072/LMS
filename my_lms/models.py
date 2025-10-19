@@ -387,6 +387,22 @@ class AssignmentQuestion(db.Model):
         CheckConstraint("max_points >= 0", name="ck_assignment_q_points_nonneg"),
     )
 
+class AssignmentOption(db.Model):
+    __tablename__ = "assignment_options"
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_id = db.Column(
+        db.Integer, db.ForeignKey("assignment_questions.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    option_text = db.Column(db.String(500), nullable=False)
+    is_correct = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+    sort_order = db.Column(db.Integer, nullable=False, server_default="0")
+
+    question = db.relationship("AssignmentQuestion", backref=db.backref(
+        "options", cascade="all, delete-orphan", order_by="AssignmentOption.sort_order", lazy=True
+    ))
+
 
 class AssignmentSubmission(db.Model):
     __tablename__ = "assignment_submissions"
@@ -442,6 +458,13 @@ class AssignmentAnswer(db.Model):
     question_id = db.Column(
         db.Integer, db.ForeignKey("assignment_questions.id", ondelete="CASCADE"), nullable=False, index=True
     )
+
+    selected_option_id = db.Column(
+        db.Integer, db.ForeignKey("assignment_options.id", ondelete="SET NULL"),
+        nullable=True, index=True
+    )
+
+    selected_option = db.relationship("AssignmentOption")
 
     answer_text = db.Column(db.Text)  # student response (short/long text)
     score = db.Column(db.Float)       # manual score per question
