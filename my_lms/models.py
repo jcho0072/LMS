@@ -184,6 +184,7 @@ class Quiz(db.Model):
     lesson_id = db.Column(
         db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False
     )
+    max_attempts = db.Column(db.Integer) # this should be 1, student can only reattempt in another classroom 
 
     questions = db.relationship(
         "QuizQuestion", backref="quiz", lazy=True, cascade="all, delete-orphan"
