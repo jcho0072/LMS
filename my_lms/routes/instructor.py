@@ -5,7 +5,8 @@ import pytz
 from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, 
                    QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, 
                    Classroom, ClassroomEnrollment, Notification, Rubric, 
-                   RubricCriterion, Assignment, AssignmentSubmission, Grade)
+                   RubricCriterion, Assignment, AssignmentSubmission, Grade, AssignmentOption,
+                   AssignmentResource)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -64,6 +65,14 @@ def _owns_classroom(classroom_id: int):
         return c
     return None
 
+def _owns_lesson_or_403(lesson_id: int) -> Lesson:
+    lesson = Lesson.query.get_or_404(lesson_id)
+    if current_user.role != "instructor" or current_user.status != "approved" or lesson.instructor_id != current_user.id:
+        flash('Access denied.', 'danger')
+        abort(403)
+    return lesson
+
+
 def _notify_enrollment(student: User, classroom: Classroom):
     """
     Create an in-app notification for a newly enrolled student.
@@ -96,6 +105,8 @@ def check_lesson_status_for_publish(course_id):
         if lesson.status in ['pending', 'rejected']:
             return False, lesson
     return True, None
+
+
 
 
 def register_routes(app):
@@ -1065,6 +1076,57 @@ def register_routes(app):
         
         flash('Lesson deleted successfully!', 'success')
         return redirect(url_for('my_lessons'))
+    
+    # =====================================================================
+    # Assignment Management ROUTES (Unified View)
+    # =====================================================================
+
+    @app.route('/instructor/lessons/<int:lesson_id>/assignment', methods=['GET', 'POST'])
+    @login_required
+    def manage_assignment(lesson_id):
+        lesson = _owns_lesson_or_403(lesson_id)
+
+        # Ensure an assignment exists (created earlier in create/edit lesson)
+        if not getattr(lesson, 'assignment', None):
+            # create a blank assignment if instructor toggled it on elsewhere
+            a = Assignment(lesson_id=lesson.id, description='', allow_file=True)
+            db.session.add(a); db.session.commit()
+
+        assignment = lesson.assignment
+
+        if request.method == 'POST':
+            # Update meta (description, allow_file, publish)
+            assignment.description = (request.form.get('description') or '').strip()
+            assignment.allow_file = request.form.get('allow_file') == 'on'
+
+            # Optional publish toggle if you added is_published field
+            if 'is_published' in request.form:
+                assignment.is_published = request.form.get('is_published') == 'on'
+
+            # Editing content should set lesson back to pending
+            lesson.status = 'pending'
+            db.session.commit()
+            flash('Assignment updated. Lesson status reset to pending for approval.', 'success')
+            return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+        # GET: render with resources + questions
+        resources = getattr(assignment, 'resources', [])
+        questions = (
+            AssignmentQuestion.query
+            .filter_by(assignment_id=assignment.id)
+            .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
+            .all()
+        )
+        return render_template(
+            'instructor/manage_assignment.html',
+            lesson=lesson,
+            assignment=assignment,
+            resources=resources,
+            questions=questions,
+            now=datetime.now()
+        )
+
+
 
     # =====================================================================
     # SUBMISSIONS VIEWING ROUTES (Unified View)
