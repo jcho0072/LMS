@@ -378,6 +378,11 @@ class AssignmentQuestion(db.Model):
     model_answer = db.Column(db.Text)
     order = db.Column(db.Integer, nullable=False, default=0)
 
+    question_type = db.Column(
+        db.Enum("free_text", "multiple_choice", "true_false", name="assignment_question_type"),
+        nullable=False, server_default="free_text"
+    )
+
     __table_args__ = (
         CheckConstraint("max_points >= 0", name="ck_assignment_q_points_nonneg"),
     )
