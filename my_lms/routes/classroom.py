@@ -1,11 +1,14 @@
 # routes/classroom.py
-from datetime import date, timedelta
+from datetime import date, time, timedelta, datetime, timezone
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort
+import pytz
 from flask_login import login_required, current_user
 from models import (
     db, User, Classroom, Course, CourseLesson, Lesson,
     ClassroomLesson, ClassroomEnrollment
 )
+
+KL = pytz.timezone("Asia/Kuala_Lumpur")
 
 # -----------------------
 # Helpers
@@ -50,13 +53,16 @@ def register_routes(app):
             if course.instructor_id != current_user.id:
                 abort(403)
 
-            start_dt = parse_date(start_date_str)
+            start_dt = parse_date(start_date_str) 
             end_dt   = start_dt + timedelta(weeks=duration_weeks)
+
+            end_eod_kl  = KL.localize(datetime.combine(end_dt, time(23, 59, 59)))
+            end_eod_utc = end_eod_kl.astimezone(timezone.utc)
 
             c = Classroom(
                 name=name,
                 start_date=start_dt,
-                end_date=end_dt,
+                end_date=end_eod_utc,
                 duration_weeks=duration_weeks,   # must exist in your model / DB
                 instructor_id=current_user.id,
                 course_id=course.id,

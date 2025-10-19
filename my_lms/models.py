@@ -2,7 +2,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
-from sqlalchemy import CheckConstraint
+from sqlalchemy import CheckConstraint, text
 from datetime import datetime
 import secrets, string  # <-- for classroom code generation
 
@@ -117,8 +117,8 @@ class Lesson(db.Model):
     video_url = db.Column(db.String(500))
     file_path = db.Column(db.String(500))
     order = db.Column(db.Integer, default=0)
-    deadline = db.Column(db.DateTime)  # OK to keep even if not shown in UI
-    created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
+    deadline = db.Column(db.DateTime(timezone=True))  # OK to keep even if not shown in UI
+    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
     status = db.Column(db.String(20), default='pending')  # pending | approved | rejected
     original_version_id = db.Column(db.Integer, db.ForeignKey('lessons.id'))
     instructor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
@@ -248,12 +248,12 @@ class Classroom(db.Model):
         # NEW: human-friendly code for joining/URL
     code = db.Column(db.String(16), unique=True, index=True, nullable=False, default=_gen_classroom_code)
 
-    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
-    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False, index=True)
+    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     name = db.Column(db.String(120))    
 
     start_date = db.Column(db.Date, nullable=False)
-    end_date = db.Column(db.DateTime, nullable=False)
+    end_date = db.Column(db.DateTime(timezone=True), nullable=False)
 
 
     duration_weeks = db.Column(db.Integer, nullable=False)
@@ -261,11 +261,10 @@ class Classroom(db.Model):
     status = db.Column(db.Enum("draft","active","completed","archived", name="classroom_status"),
                        nullable=False, default="draft")
         
-    created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
-    updated_at = db.Column(db.DateTime, server_default=func.now(),
-                            onupdate=func.now(), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), server_default=func.now(),
+                           onupdate=func.now(), nullable=False)
 
-    instructor = db.relationship("User", backref="classrooms")
     course = db.relationship("Course", backref="classrooms")
     instructor = db.relationship("User")
     lessons = db.relationship("ClassroomLesson", cascade="all, delete-orphan",

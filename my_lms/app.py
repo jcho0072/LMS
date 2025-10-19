@@ -121,9 +121,12 @@ def start_scheduler(app):
 
     scheduler = BackgroundScheduler(timezone="Asia/Kuala_Lumpur")
 
-    # Run daily just after midnight KL time
+    def run_close_overdue_classrooms():
+        with app.app_context():
+            close_overdue_classrooms()
+
     scheduler.add_job(
-        func=lambda: (app.app_context().push(), close_overdue_classrooms()),
+        func=run_close_overdue_classrooms,
         trigger="cron",
         hour=0,
         minute=5,
@@ -134,10 +137,7 @@ def start_scheduler(app):
         misfire_grace_time=3600,
     )
 
-    # Optional: also run hourly as a safety net
-    # scheduler.add_job(lambda: (app.app_context().push(), close_overdue_classrooms()),
-    #                   "cron", minute=15, id="close_overdue_classrooms_hourly", replace_existing=True)
-
+    # Optional safety net:
     scheduler.start()
     atexit.register(lambda: scheduler.shutdown(wait=False))
 

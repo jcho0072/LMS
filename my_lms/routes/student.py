@@ -1,8 +1,9 @@
 from flask import render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.orm import selectinload
 from sqlalchemy import func
+from models import Classroom, ClassroomEnrollment, ClassroomLesson 
 
 from models import (
     db,
@@ -29,6 +30,20 @@ from .progress import (
 # -----------------------
 # Helpers
 # -----------------------
+def classroom_completed_for(student_id: int, lesson_id: int) -> bool:
+    q = (
+        db.session.query(Classroom.id)
+        .join(ClassroomEnrollment, ClassroomEnrollment.classroom_id == Classroom.id)
+        .join(ClassroomLesson, ClassroomLesson.classroom_id == Classroom.id)
+        .filter(
+            ClassroomEnrollment.student_id == student_id,
+            ClassroomLesson.lesson_id == lesson_id,
+            Classroom.status == "completed",
+        )
+        .limit(1)
+    )
+    return db.session.query(q.exists()).scalar()
+
 def _compute_grade_avg_of_best(course_id: int, student_id: int) -> float | None:
     """
     Average of BEST score per quiz lesson for this student in this course.
@@ -295,6 +310,11 @@ def register_routes(app):
 
         total_points = len(lesson.quiz.questions)
 
+        if classroom_completed_for(current_user.id, lesson_id):
+            flash("This classroom has ended. Submissions are closed.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
+
+
         return render_template(
             "student/take_quiz.html",
             lesson=lesson,
@@ -330,7 +350,7 @@ def register_routes(app):
             flash("This quiz is locked. Complete the previous lesson with at least 50% to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
 
-        if lesson.deadline and lesson.deadline < datetime.now():
+        if lesson.deadline and lesson.deadline < datetime.now(timezone.utc):
             flash("Quiz submission is past the deadline.", "danger")
             return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
 
@@ -381,6 +401,10 @@ def register_routes(app):
                         is_correct=is_correct,
                     )
                 )
+
+        if classroom_completed_for(current_user.id, lesson_id):
+            flash("This classroom has ended. Submissions are closed.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=enrollment.course_id))
 
         total_questions = len(lesson.quiz.questions)
         score_percentage = round((correct_answers / total_questions) * 100, 2) if total_questions else 0.0
