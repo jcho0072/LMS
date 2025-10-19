@@ -9,7 +9,7 @@ from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion,
                    AssignmentResource)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
-from flask import jsonify 
+from flask import jsonify, abort
 
 def parse_deadline_with_timezone(deadline_str):
     """
@@ -1193,7 +1193,7 @@ def register_routes(app):
         flash('Assignment question added.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
     
-    
+
     @app.post('/instructor/assignment-questions/<int:question_id>/update')
     @login_required
     def update_assignment_question(question_id):
