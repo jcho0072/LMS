@@ -1151,6 +1151,101 @@ def register_routes(app):
         flash('Assignment unpublished.', 'info')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
     
+    @app.post('/instructor/assignments/<int:assignment_id>/questions')
+    @login_required
+    def add_assignment_question(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        qtype = (request.form.get('question_type') or 'free_text').strip()
+        prompt = (request.form.get('prompt') or '').strip()
+        max_points = float(request.form.get('max_points') or 5.0)
+        order = int(request.form.get('order') or 0)
+
+        if not prompt:
+            flash('Prompt is required.', 'danger')
+            return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+        q = AssignmentQuestion(
+            assignment_id=a.id, prompt=prompt, max_points=max_points,
+            question_type=qtype, order=order
+        )
+        db.session.add(q); db.session.flush()
+
+        # For MCQ/TF, create options
+        if qtype in ('multiple_choice', 'true_false'):
+            opt_texts = request.form.getlist('option_text[]')
+            correct_idxs = set(request.form.getlist('correct_option[]'))  # indices as strings
+            if qtype == 'true_false' and not opt_texts:
+                opt_texts = ['True', 'False']
+            for i, t in enumerate(opt_texts):
+                t = (t or '').strip()
+                if not t: continue
+                db.session.add(AssignmentOption(
+                    question_id=q.id,
+                    option_text=t,
+                    is_correct=(str(i) in correct_idxs)
+                ))
+
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Assignment question added.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+    
+    
+    @app.post('/instructor/assignment-questions/<int:question_id>/update')
+    @login_required
+    def update_assignment_question(question_id):
+        q = AssignmentQuestion.query.get_or_404(question_id)
+        lesson = q.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        q.prompt = (request.form.get('prompt') or '').strip()
+        q.max_points = float(request.form.get('max_points') or q.max_points or 5.0)
+        q.order = int(request.form.get('order') or q.order or 0)
+
+        new_type = (request.form.get('question_type') or q.question_type).strip()
+        # If type changes or options provided, replace options
+        if new_type != q.question_type or 'option_text[]' in request.form:
+            q.question_type = new_type
+            # delete old
+            for opt in list(q.options):
+                db.session.delete(opt)
+            # add new (MCQ/TF)
+            if new_type in ('multiple_choice', 'true_false'):
+                opt_texts = request.form.getlist('option_text[]')
+                correct_idxs = set(request.form.getlist('correct_option[]'))
+                if new_type == 'true_false' and not opt_texts:
+                    opt_texts = ['True', 'False']
+                for i, t in enumerate(opt_texts):
+                    t = (t or '').strip()
+                    if not t: continue
+                    db.session.add(AssignmentOption(
+                        question_id=q.id,
+                        option_text=t,
+                        is_correct=(str(i) in correct_idxs)
+                    ))
+
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Assignment question updated.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+    
+
+    @app.post('/instructor/assignment-questions/<int:question_id>/delete')
+    @login_required
+    def delete_assignment_question(question_id):
+        q = AssignmentQuestion.query.get_or_404(question_id)
+        lesson = q.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        db.session.delete(q)
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Assignment question deleted.', 'info')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
 
     @app.post('/instructor/assignments/<int:assignment_id>/resources')
     @login_required

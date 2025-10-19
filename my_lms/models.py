@@ -460,6 +460,7 @@ class AssignmentAnswer(db.Model):
         db.Integer, db.ForeignKey("assignment_questions.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
+
     selected_option_id = db.Column(
         db.Integer, db.ForeignKey("assignment_options.id", ondelete="SET NULL"),
         nullable=True, index=True
