@@ -5,7 +5,8 @@ import pytz
 from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, 
                    QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, 
                    Classroom, ClassroomEnrollment, Notification, Rubric, 
-                   RubricCriterion, Assignment, AssignmentSubmission, Grade)
+                   RubricCriterion, Assignment, AssignmentSubmission, AssignmentQuestion, Grade, AssignmentOption,
+                   AssignmentResource)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -64,6 +65,14 @@ def _owns_classroom(classroom_id: int):
         return c
     return None
 
+def _owns_lesson_or_403(lesson_id: int) -> Lesson:
+    lesson = Lesson.query.get_or_404(lesson_id)
+    if current_user.role != "instructor" or current_user.status != "approved" or lesson.instructor_id != current_user.id:
+        flash('Access denied.', 'danger')
+        abort(403)
+    return lesson
+
+
 def _notify_enrollment(student: User, classroom: Classroom):
     """
     Create an in-app notification for a newly enrolled student.
@@ -96,6 +105,8 @@ def check_lesson_status_for_publish(course_id):
         if lesson.status in ['pending', 'rejected']:
             return False, lesson
     return True, None
+
+
 
 
 def register_routes(app):
@@ -1065,6 +1076,167 @@ def register_routes(app):
         
         flash('Lesson deleted successfully!', 'success')
         return redirect(url_for('my_lessons'))
+    
+    # =====================================================================
+    # Assignment Management ROUTES (Unified View)
+    # =====================================================================
+
+    @app.route('/instructor/lessons/<int:lesson_id>/assignment', methods=['GET', 'POST'])
+    @login_required
+    def manage_assignment(lesson_id):
+        lesson = _owns_lesson_or_403(lesson_id)
+
+        # Ensure an assignment exists (created earlier in create/edit lesson)
+        if not getattr(lesson, 'assignment', None):
+            # create a blank assignment if instructor toggled it on elsewhere
+            a = Assignment(lesson_id=lesson.id, description='', allow_file=True)
+            db.session.add(a); db.session.commit()
+
+        assignment = lesson.assignment
+
+        if request.method == 'POST':
+            # Update meta (description, allow_file, publish)
+            assignment.description = (request.form.get('description') or '').strip()
+            assignment.allow_file = request.form.get('allow_file') == 'on'
+
+            # Optional publish toggle if you added is_published field
+            if 'is_published' in request.form:
+                assignment.is_published = request.form.get('is_published') == 'on'
+
+            # Editing content should set lesson back to pending
+            lesson.status = 'pending'
+            db.session.commit()
+            flash('Assignment updated. Lesson status reset to pending for approval.', 'success')
+            return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+        # GET: render with resources + questions
+        resources = getattr(assignment, 'resources', [])
+        questions = (
+            AssignmentQuestion.query
+            .filter_by(assignment_id=assignment.id)
+            .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
+            .all()
+        )
+        return render_template(
+            'instructor/manage_assignment.html',
+            lesson=lesson,
+            assignment=assignment,
+            resources=resources,
+            questions=questions,
+            now=datetime.now()
+        )
+    
+    @app.post('/instructor/assignments/<int:assignment_id>/publish')
+    @login_required
+    def publish_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        a.is_published = True
+        lesson.status = 'pending'  # if your workflow requires re-approval on changes, keep or drop this
+        db.session.commit()
+        flash('Assignment published.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+    @app.post('/instructor/assignments/<int:assignment_id>/unpublish')
+    @login_required
+    def unpublish_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        a.is_published = False
+        db.session.commit()
+        flash('Assignment unpublished.', 'info')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+    
+
+    @app.post('/instructor/assignments/<int:assignment_id>/resources')
+    @login_required
+    def add_assignment_resource(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        rtype = (request.form.get('resource_type') or 'note').strip()  # note|link|file
+        title = (request.form.get('title') or '').strip()
+        body = (request.form.get('body') or '').strip() if rtype == 'note' else None
+        url  = (request.form.get('url') or '').strip()  if rtype == 'link' else None
+        sort = int(request.form.get('sort_order') or 0)
+        visible = request.form.get('is_visible') == 'on'
+
+        file_path = None
+        if rtype == 'file' and 'file' in request.files:
+            up = request.files['file']
+            if up and up.filename:
+                file_path = save_uploaded_file(up)
+                if not file_path:
+                    flash('Invalid file type for resource.', 'danger')
+                    return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+        res = AssignmentResource(
+            assignment_id=a.id,
+            resource_type=rtype,
+            title=title,
+            body=body,
+            url=url,
+            file_path=file_path,
+            sort_order=sort,
+            is_visible=visible
+        )
+        lesson.status = 'pending'
+        db.session.add(res); db.session.commit()
+        flash('Resource added.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+
+    @app.post('/instructor/resources/<int:resource_id>/update')
+    @login_required
+    def update_assignment_resource(resource_id):
+        r = AssignmentResource.query.get_or_404(resource_id)
+        lesson = r.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        r.title = (request.form.get('title') or '').strip()
+        r.sort_order = int(request.form.get('sort_order') or r.sort_order or 0)
+        r.is_visible = request.form.get('is_visible') == 'on'
+
+        if r.resource_type == 'note':
+            r.body = (request.form.get('body') or '').strip()
+        elif r.resource_type == 'link':
+            r.url = (request.form.get('url') or '').strip()
+        elif r.resource_type == 'file' and 'file' in request.files:
+            up = request.files['file']
+            if up and up.filename:
+                new_path = save_uploaded_file(up)
+                if not new_path:
+                    flash('Invalid file type for resource.', 'danger')
+                    return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+                r.file_path = new_path
+
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Resource updated.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+
+    @app.post('/instructor/resources/<int:resource_id>/delete')
+    @login_required
+    def delete_assignment_resource(resource_id):
+        r = AssignmentResource.query.get_or_404(resource_id)
+        lesson = r.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        db.session.delete(r)
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Resource deleted.', 'info')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+
+
+
 
     # =====================================================================
     # SUBMISSIONS VIEWING ROUTES (Unified View)
