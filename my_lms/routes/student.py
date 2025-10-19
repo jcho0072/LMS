@@ -552,7 +552,7 @@ def register_routes(app):
         db.session.query(Assignment)
         .options(
             selectinload(Assignment.questions).selectinload(AssignmentQuestion.options),
-            # if you have Assignment.resources:
+            # if have Assignment.resources:
             selectinload(Assignment.resources),
         )
         .filter(Assignment.lesson_id == lesson_id)
@@ -584,7 +584,7 @@ def register_routes(app):
             )
             graded = grade is not None
 
-        # Visible pre-attempt resources (resources before attempting assignment such as summary sheet)
+        # Visible pre-attempt resources (assignment resources before attempting assignment such as summary sheet)
         resources = []
         if hasattr(assignment, "resources") and assignment.resources:
             resources = [r for r in assignment.resources if getattr(r, "is_visible", True)]
@@ -613,9 +613,39 @@ def register_routes(app):
           - Optional uploaded file (if assignment.allow_file), input name: assignment_file
         One submission per student per assignment (no resubmits here).
         """
+        assignment = (
+        db.session.query(Assignment)
+        .options(
+            selectinload(Assignment.questions).selectinload(AssignmentQuestion.options)
+        )
+        .filter(Assignment.lesson_id == lesson_id)
+        .first()
+    )
+        
+        if not assignment:
+            flash("This lesson does not have an assignment.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        # Block submit if not published
+        if current_user.role == "student" and not getattr(assignment, "is_published", False):
+            flash("This assignment is not published yet.", "warning")
+            return redirect(url_for("view_assignment", lesson_id=lesson_id))
+
         if current_user.role != "student" or current_user.status != "approved":
             flash("Access denied. Approved students only.", "danger")
             return redirect(url_for("home"))
+        
+            # Prevent multiple submissions
+        existing = AssignmentSubmission.query.filter_by(
+            assignment_id=assignment.id,
+            student_id=current_user.id,
+            lesson_id=lesson_id,
+            course_id=course_with_lesson.id,
+        ).first()
+        if existing:
+            flash("You’ve already submitted this assignment. Awaiting manual grading.", "info")
+            return redirect(url_for("view_assignment_submission", submission_id=existing.id))
+
 
         lesson = Lesson.query.get_or_404(lesson_id)
         course_with_lesson = _course_for_lesson(lesson_id)
@@ -628,7 +658,7 @@ def register_routes(app):
             flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
             return redirect(url_for("student_my_courses"))
 
-        # 🔒 Lock and deadline checks
+        # Lock and deadline checks
         if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
             flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
@@ -677,20 +707,52 @@ def register_routes(app):
         db.session.add(sub)
         db.session.flush()  # get sub.id
 
-        # Persist question answers
+        # Persist answers by type
         for q in (assignment.questions or []):
-            ans_text = (request.form.get(f"asg_q_{q.id}") or "").strip()
-            db.session.add(AssignmentAnswer(
-                submission_id=sub.id,
-                question_id=q.id,
-                answer_text=ans_text or None,
-                score=None,  # manual grading later
-            ))
+            form_key = f"asg_q_{q.id}"
+            # For MCQ/TF we expect a radio with option id in the form value
+            if q.question_type in ("multiple_choice", "true_false"):
+                raw = request.form.get(form_key)  # option id string
+                selected_option = None
+                if raw:
+                    try:
+                        opt_id = int(raw)
+                        selected_option = next((o for o in q.options if o.id == opt_id), None)
+                    except (TypeError, ValueError):
+                        selected_option = None
+                if not selected_option:
+                    # Optional: enforce answer required; otherwise just store a blank
+                    db.session.add(AssignmentAnswer(
+                        submission_id=sub.id,
+                        question_id=q.id,
+                        selected_option_id=None,
+                        answer_text=None,
+                        score=None,
+                    ))
+                else:
+                    db.session.add(AssignmentAnswer(
+                        submission_id=sub.id,
+                        question_id=q.id,
+                        selected_option_id=selected_option.id,
+                        answer_text=None,
+                        score=None,
+                    ))
+            else:
+                # free_text
+                ans_text = (request.form.get(form_key) or "").strip()
+                db.session.add(AssignmentAnswer(
+                    submission_id=sub.id,
+                    question_id=q.id,
+                    answer_text=ans_text or None,
+                    score=None,
+                ))
 
         db.session.commit()
 
         flash("Assignment submitted successfully! Awaiting instructor grading.", "success")
         return redirect(url_for("view_assignment_submission", submission_id=sub.id))
+
+
 
     @app.route("/student/assignments/submissions/<int:submission_id>")
     @login_required
