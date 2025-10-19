@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask import render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
-from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
 from models import (
@@ -22,7 +21,12 @@ from models import (
     ClassroomEnrollment,
     User,
     Grade,  # manual grading records; one-to-one with either QuizSubmission or AssignmentSubmission
+    Assignment,
+    AssignmentQuestion,
+    AssignmentSubmission,
+    AssignmentAnswer,
 )
+from utils.file_handling import save_uploaded_file
 
 from .progress import (
     update_enrollment_status,   # keep imported in case other routes call it
@@ -73,9 +77,6 @@ def _compute_manual_avg_percent(course_id: int, student_id: int) -> float | None
     ]
 
     # Assignment grades
-    # Local import to avoid top-level dependency unless needed
-    from models import AssignmentSubmission
-
     asg_percents = [
         p for (p,) in (
             db.session.query(Grade.percent)
@@ -108,18 +109,41 @@ def _build_unlock_map(course_id: int, student_id: int) -> dict[int, bool]:
     return unlock
 
 
+def _course_for_lesson(lesson_id: int) -> Course | None:
+    """
+    Return the first course that contains this lesson (many-to-many is possible;
+    we just pick one for navigation).
+    """
+    return (
+        db.session.query(Course)
+        .join(CourseLesson, CourseLesson.course_id == Course.id)
+        .filter(CourseLesson.lesson_id == lesson_id)
+        .first()
+    )
+
+
+def _deadline_passed(deadline_dt: datetime | None) -> bool:
+    """Handle naive/aware deadline comparisons safely."""
+    if not deadline_dt:
+        return False
+    now_utc = datetime.now(timezone.utc)
+    if deadline_dt.tzinfo is None:
+        # Treat naive as UTC
+        return deadline_dt < now_utc.replace(tzinfo=None)
+    return deadline_dt < now_utc
+
+
 # ------------------------------------------------------------------------------
 # Route registration
 # ------------------------------------------------------------------------------
 def register_routes(app):
     """
-    Student-facing routes: my courses, browse, enroll/drop, lessons, quizzes, progress API.
-    Assignment submission routes can live elsewhere; this module is quiz- and lesson-centric.
+    Student-facing routes: my courses, browse, enroll/drop, lessons, quizzes, assignments, progress API.
     """
 
-    # -----------------------
+    # ======================
     # My Courses
-    # -----------------------
+    # ======================
     @app.route("/student/courses")
     @login_required
     def student_my_courses():
@@ -167,9 +191,9 @@ def register_routes(app):
             average_credits=average_credits,
         )
 
-    # -----------------------
+    # ======================
     # Browse all approved courses
-    # -----------------------
+    # ======================
     @app.route("/student/courses/browse")
     @login_required
     def browse_courses():
@@ -194,9 +218,9 @@ def register_routes(app):
             enrollments=my_enrollments,
         )
 
-    # -----------------------
+    # ======================
     # Enroll / Drop
-    # -----------------------
+    # ======================
     @app.route("/student/courses/enroll/<int:course_id>", methods=["POST"])
     @login_required
     def enroll_course(course_id):
@@ -245,9 +269,9 @@ def register_routes(app):
 
         return redirect(url_for("student_my_courses"))
 
-    # -----------------------
+    # ======================
     # Course lessons (student view)
-    # -----------------------
+    # ======================
     @app.route("/student/courses/<int:course_id>/lessons")
     @login_required
     def view_course_lessons(course_id):
@@ -281,7 +305,7 @@ def register_routes(app):
         unlock_map = _build_unlock_map(course_id, current_user.id)
 
         return render_template(
-            "student/course_lessons.html",
+            "student/student_course_lessons.html",
             course=course,
             lessons=ordered_lessons,
             enrollment=enrollment,
@@ -290,9 +314,9 @@ def register_routes(app):
             now=datetime.now(),
         )
 
-    # -----------------------
-    # Quizzes (Manual Grading only — no auto progress)
-    # -----------------------
+    # ======================
+    # QUIZ (Manual Grading)
+    # ======================
     @app.route("/student/lessons/<int:lesson_id>/quiz")
     @login_required
     def take_quiz(lesson_id):
@@ -310,14 +334,7 @@ def register_routes(app):
                 flash("Access denied. Approved students only.", "danger")
                 return redirect(url_for("home"))
 
-            # Find which course this lesson belongs to and check classroom access
-            course_with_lesson = (
-                db.session.query(Course)
-                .join(CourseLesson, CourseLesson.course_id == Course.id)
-                .filter(CourseLesson.lesson_id == lesson_id)
-                .first()
-            )
-
+            course_with_lesson = _course_for_lesson(lesson_id)
             if not course_with_lesson:
                 flash("This lesson is not part of any course.", "danger")
                 return redirect(url_for("student_my_courses"))
@@ -335,7 +352,7 @@ def register_routes(app):
                 flash("You must re-enroll in this course to continue after failing.", "danger")
                 return redirect(url_for("student_my_courses"))
 
-            # 🔒 Lock check: previous lesson must be completed (manual grade if assessed)
+            # 🔒 Lock check
             if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
                 flash("This quiz is locked. Complete the previous lesson to unlock.", "warning")
                 return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
@@ -377,14 +394,7 @@ def register_routes(app):
             return redirect(url_for("home"))
 
         lesson = Lesson.query.get_or_404(lesson_id)
-
-        # Find the course that contains this lesson and check access
-        course_with_lesson = (
-            db.session.query(Course)
-            .join(CourseLesson, CourseLesson.course_id == Course.id)
-            .filter(CourseLesson.lesson_id == lesson_id)
-            .first()
-        )
+        course_with_lesson = _course_for_lesson(lesson_id)
 
         if not course_with_lesson:
             flash("This lesson is not part of any course.", "danger")
@@ -399,7 +409,7 @@ def register_routes(app):
             flash("This quiz is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
-        if lesson.deadline and lesson.deadline < datetime.now():
+        if _deadline_passed(lesson.deadline):
             flash("Quiz submission is past the deadline.", "danger")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
@@ -413,7 +423,7 @@ def register_routes(app):
             flash("You’ve already submitted this quiz. Awaiting manual grading.", "info")
             return redirect(url_for("quiz_results", submission_id=existing_submission.id))
 
-        # Create submission record — no auto scoring (score stays None)
+        # Create submission record — no auto scoring
         submission = QuizSubmission(
             student_id=current_user.id,
             quiz_id=lesson.quiz.id,
@@ -461,19 +471,28 @@ def register_routes(app):
     def quiz_results(submission_id):
         """
         Show the student's quiz submission. If not graded, display 'Awaiting grading'.
+        Students only - instructors should use the instructor grading route.
         """
+        submission = QuizSubmission.query.get_or_404(submission_id)
+        lesson = submission.lesson
+        
+        # Redirect instructors to their grading page
+        if current_user.role == "instructor":
+            if lesson.instructor_id == current_user.id:
+                return redirect(url_for('instructor_view_quiz_submission', submission_id=submission_id))
+            else:
+                flash("Access denied.", "danger")
+                return redirect(url_for("home"))
+        
+        # Students only from here
         if current_user.role != "student" or current_user.status != "approved":
             flash("Access denied. Approved students only.", "danger")
             return redirect(url_for("home"))
-
-        submission = QuizSubmission.query.get_or_404(submission_id)
-
+        
         if submission.student_id != current_user.id:
             flash("Access denied.", "danger")
             return redirect(url_for("home"))
-
-        lesson = submission.lesson
-
+        
         # Graded iff a Grade exists (manual marking)
         grade = (
             db.session.query(Grade)
@@ -494,11 +513,209 @@ def register_routes(app):
             user_answers=user_answers,
             total_questions=len(lesson.quiz.questions) if lesson.quiz else 0,
             correct_answers=None,  # not applicable in manual grading unless you compute it
+            submission=submission,
+            grade=grade,
+        )
+        
+    # ======================
+    # ASSIGNMENT (Manual Grading)
+    # ======================
+    @app.route("/student/lessons/<int:lesson_id>/assignment")
+    @login_required
+    def view_assignment(lesson_id):
+        """
+        Show the assignment, its questions (if any), and the student's submission status.
+        """
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        course_with_lesson = _course_for_lesson(lesson_id)
+
+        if not course_with_lesson:
+            flash("This lesson is not part of any course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+            flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        # 🔒 Lock check
+        if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
+            flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        assignment = lesson.assignment
+        if not assignment:
+            flash("This lesson does not have an assignment.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        existing_submission = AssignmentSubmission.query.filter_by(
+            assignment_id=assignment.id,
+            student_id=current_user.id,
+            lesson_id=lesson_id,
+            course_id=course_with_lesson.id,
+        ).first()
+
+        graded = False
+        grade = None
+        if existing_submission:
+            grade = (
+                db.session.query(Grade)
+                .filter(Grade.assignment_submission_id == existing_submission.id)
+                .first()
+            )
+            graded = grade is not None
+
+        return render_template(
+            "student/assignment_view.html",
+            lesson=lesson,
+            course=course_with_lesson,
+            course_id=course_with_lesson.id,
+            assignment=assignment,
+            existing_submission=existing_submission,
+            graded=graded,
+            grade=grade,
+            deadline_passed=_deadline_passed(lesson.deadline),
+            now=datetime.now(),
         )
 
-    # -----------------------
+    @app.route("/student/lessons/<int:lesson_id>/assignment/submit", methods=["POST"])
+    @login_required
+    def submit_assignment(lesson_id):
+        """
+        Submit an assignment consisting of:
+          - Free-text answers for each AssignmentQuestion (form key: asg_q_<id>)
+          - Optional uploaded file (if assignment.allow_file), input name: assignment_file
+        One submission per student per assignment (no resubmits here).
+        """
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        course_with_lesson = _course_for_lesson(lesson_id)
+
+        if not course_with_lesson:
+            flash("This lesson is not part of any course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+            flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        # 🔒 Lock and deadline checks
+        if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
+            flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        if _deadline_passed(lesson.deadline):
+            flash("Assignment submission is past the deadline.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        assignment = lesson.assignment
+        if not assignment:
+            flash("This lesson does not have an assignment.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        # Prevent multiple submissions (keep it simple)
+        existing = AssignmentSubmission.query.filter_by(
+            assignment_id=assignment.id,
+            student_id=current_user.id,
+            lesson_id=lesson_id,
+            course_id=course_with_lesson.id,
+        ).first()
+        if existing:
+            flash("You’ve already submitted this assignment. Awaiting manual grading.", "info")
+            return redirect(url_for("view_assignment_submission", submission_id=existing.id))
+
+        # Handle optional file
+        file_path = None
+        if assignment.allow_file:
+            # input name should be "assignment_file"
+            if "assignment_file" in request.files:
+                file = request.files["assignment_file"]
+                if file and file.filename:
+                    saved = save_uploaded_file(file)
+                    if not saved:
+                        flash("Invalid file type. Allowed types: PDF, DOC, PPT, images/ZIP.", "danger")
+                        return redirect(url_for("view_assignment", lesson_id=lesson_id))
+                    file_path = saved
+
+        # Create submission
+        sub = AssignmentSubmission(
+            assignment_id=assignment.id,
+            lesson_id=lesson.id,
+            course_id=course_with_lesson.id,
+            student_id=current_user.id,
+            file_path=file_path,
+        )
+        db.session.add(sub)
+        db.session.flush()  # get sub.id
+
+        # Persist question answers
+        for q in (assignment.questions or []):
+            ans_text = (request.form.get(f"asg_q_{q.id}") or "").strip()
+            db.session.add(AssignmentAnswer(
+                submission_id=sub.id,
+                question_id=q.id,
+                answer_text=ans_text or None,
+                score=None,  # manual grading later
+            ))
+
+        db.session.commit()
+
+        flash("Assignment submitted successfully! Awaiting instructor grading.", "success")
+        return redirect(url_for("view_assignment_submission", submission_id=sub.id))
+
+    @app.route("/student/assignments/submissions/<int:submission_id>")
+    @login_required
+    def view_assignment_submission(submission_id):
+        """
+        Show the student's assignment submission and its grade if present.
+        """
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        sub = AssignmentSubmission.query.get_or_404(submission_id)
+
+        if sub.student_id != current_user.id:
+            flash("Access denied.", "danger")
+            return redirect(url_for("home"))
+
+        grade = (
+            db.session.query(Grade)
+            .filter(Grade.assignment_submission_id == sub.id)
+            .first()
+        )
+        graded = grade is not None
+
+        # Build answers map for easy rendering
+        answers = {a.question_id: a for a in sub.answers}
+        questions = (
+            AssignmentQuestion.query
+            .filter_by(assignment_id=sub.assignment_id)
+            .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
+            .all()
+        )
+
+        return render_template(
+            "student/assignment_submission_view.html",
+            submission=sub,
+            lesson=sub.lesson,
+            course=sub.course,
+            assignment=sub.assignment,
+            graded=graded,
+            grade=grade,
+            answers=answers,
+            questions=questions,
+        )
+
+    # ======================
     # View a single Lesson (locks enforced)
-    # -----------------------
+    # ======================
     @app.route("/student/lessons/<int:lesson_id>")
     @login_required
     def student_view_lesson(lesson_id):
@@ -508,14 +725,7 @@ def register_routes(app):
 
         lesson = Lesson.query.get_or_404(lesson_id)
 
-        # Find which course this lesson belongs to and check classroom access
-        course_with_lesson = (
-            db.session.query(Course)
-            .join(CourseLesson, CourseLesson.course_id == Course.id)
-            .filter(CourseLesson.lesson_id == lesson_id)
-            .first()
-        )
-
+        course_with_lesson = _course_for_lesson(lesson_id)
         if not course_with_lesson:
             flash("This lesson is not part of any course.", "danger")
             return redirect(url_for("student_my_courses"))
@@ -539,15 +749,15 @@ def register_routes(app):
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         return render_template(
-            "student/view_lesson.html",
+            "student/student_view_lesson.html",
             lesson=lesson,
             course_id=course_with_lesson.id,
             now=datetime.now(),
         )
 
-    # -----------------------
+    # ======================
     # My Classrooms (list & detail)
-    # -----------------------
+    # ======================
     @app.route("/student/classrooms")
     @login_required
     def student_my_classrooms():
@@ -688,9 +898,9 @@ def register_routes(app):
             now=datetime.now(),
         )
 
-    # -----------------------
+    # ======================
     # Progress API (client-side progress bar, dashboards, etc.)
-    # -----------------------
+    # ======================
     @app.get("/api/courses/<int:course_id>/progress")
     @login_required
     def api_course_progress(course_id):

@@ -8,7 +8,6 @@ import string
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import CheckConstraint, UniqueConstraint, func, text
-
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
@@ -91,8 +90,8 @@ class CourseEnrollment(db.Model):
     __tablename__ = "course_enrollments"
 
     id = db.Column(db.Integer, primary_key=True)
-    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     enrolled_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     grade = db.Column(db.Integer, nullable=True)
 
@@ -147,20 +146,21 @@ class Lesson(db.Model):
     original_version_id = db.Column(db.Integer, db.ForeignKey("lessons.id"))
     instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
 
-    # Default to manual rubric for the whole lesson
     grading_policy = db.Column(
         db.Enum("auto_quiz", "manual_rubric", "mixed", name="lesson_grading_policy"),
         nullable=False,
         server_default="manual_rubric",
     )
-    pass_percent = db.Column(db.Float, nullable=True)  # lesson-level hurdle
+    pass_percent = db.Column(db.Float, nullable=True)
 
     instructor = db.relationship("User", backref=db.backref("lessons_created", lazy=True))
 
     # One-to-one convenience relationships
     quiz = db.relationship("Quiz", backref="lesson", uselist=False, cascade="all, delete-orphan")
     rubric = db.relationship("Rubric", back_populates="lesson", uselist=False)
-    assignment = db.relationship("Assignment", back_populates="lesson", uselist=False, cascade="all, delete-orphan")
+    assignment = db.relationship(
+        "Assignment", back_populates="lesson", uselist=False, cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         CheckConstraint("credits BETWEEN 1 AND 6", name="ck_lesson_credits_range"),
@@ -171,7 +171,7 @@ class Lesson(db.Model):
 
 
 # -----------------------------------------------------------------------------
-# Quiz (still supported; graded manually via Grade)
+# Quiz
 # -----------------------------------------------------------------------------
 class Quiz(db.Model):
     __tablename__ = "quizzes"
@@ -247,7 +247,7 @@ class QuizSubmission(db.Model):
 
     answers = db.relationship("QuizAnswer", backref="submission", lazy=True, cascade="all, delete-orphan")
 
-    # one-to-one Grade (via flexible Grade model)
+    # one-to-one Grade
     grade = db.relationship(
         "Grade",
         back_populates="quiz_submission",
@@ -301,7 +301,7 @@ class LessonCompletion(db.Model):
 
 
 # -----------------------------------------------------------------------------
-# Assignment (manual marking by design)
+# Assignment
 # -----------------------------------------------------------------------------
 class Assignment(db.Model):
     __tablename__ = "assignments"
@@ -371,8 +371,7 @@ class AssignmentSubmission(db.Model):
         db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    # Optional uploaded file path (when allow_file=True)
-    file_path = db.Column(db.String(500))
+    file_path = db.Column(db.String(500))  # optional uploaded file path
 
     assignment = db.relationship("Assignment", backref=db.backref("submissions", lazy=True))
     lesson = db.relationship("Lesson", backref=db.backref("assignment_submissions", lazy=True))
@@ -383,7 +382,7 @@ class AssignmentSubmission(db.Model):
         "AssignmentAnswer", backref="submission", cascade="all, delete-orphan", lazy=True
     )
 
-    # one-to-one Grade (via flexible Grade model)
+    # one-to-one Grade
     grade = db.relationship(
         "Grade",
         back_populates="assignment_submission",
@@ -408,11 +407,8 @@ class AssignmentAnswer(db.Model):
         db.Integer, db.ForeignKey("assignment_questions.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    # Student response (short-answer)
-    answer_text = db.Column(db.Text)
-
-    # Manual score per question
-    score = db.Column(db.Float)
+    answer_text = db.Column(db.Text)  # student response (short/long text)
+    score = db.Column(db.Float)       # manual score per question
 
     question = db.relationship("AssignmentQuestion", backref=db.backref("answers", lazy=True))
 
@@ -429,8 +425,8 @@ class Classroom(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     code = db.Column(db.String(16), unique=True, index=True, nullable=False, default=_gen_classroom_code)
 
-    course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=False)
-    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    instructor_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name = db.Column(db.String(120))
 
     start_date = db.Column(db.DateTime)
@@ -464,8 +460,8 @@ class Classroom(db.Model):
 class ClassroomLesson(db.Model):
     __tablename__ = "classroom_lessons"
 
-    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id"), primary_key=True)
-    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id"), primary_key=True)
+    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id", ondelete="CASCADE"), primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), primary_key=True)
     sort_order = db.Column(db.Integer, nullable=False, default=0)
 
     classroom = db.relationship("Classroom", back_populates="lessons")
@@ -475,8 +471,8 @@ class ClassroomLesson(db.Model):
 class ClassroomEnrollment(db.Model):
     __tablename__ = "classroom_enrollments"
 
-    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id"), primary_key=True)
-    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id", ondelete="CASCADE"), primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
 
     role = db.Column(db.Enum("student", "ta", name="classroom_role"), nullable=False, server_default="student")
     status = db.Column(db.String(20), nullable=False, server_default="active")  # active|failed|completed|dropped
@@ -489,7 +485,7 @@ class ClassroomEnrollment(db.Model):
 
 
 # -----------------------------------------------------------------------------
-# Rubric & Manual grading (shared by Quiz and Assignment)
+# Rubric & Manual grading (shared)
 # -----------------------------------------------------------------------------
 class Rubric(db.Model):
     __tablename__ = "rubrics"
@@ -570,7 +566,6 @@ class Grade(db.Model):
 
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 
-    # Relationships back to submissions
     quiz_submission = db.relationship("QuizSubmission", back_populates="grade")
     assignment_submission = db.relationship("AssignmentSubmission", back_populates="grade")
 
@@ -582,7 +577,6 @@ class Grade(db.Model):
         ),
     )
 
-    # ----- helpers -----
     @property
     def submission(self):
         return self.quiz_submission or self.assignment_submission
@@ -594,14 +588,10 @@ class Grade(db.Model):
 
     def recalc(self) -> None:
         self.total_points = float(sum(it.points for it in self.items))
-
-        # Prefer rubric’s declared total; fall back to sum of attached criteria.
         r = self.lesson.rubric if self.lesson else None
         rubric_max = r.total_max_points if r else sum(getattr(it.criterion, "max_points", 0) for it in self.items)
         self.max_points = float(rubric_max or 0.0)
         self.percent = (self.total_points / self.max_points * 100.0) if self.max_points else 0.0
-
-        # Threshold precedence: lesson.pass_percent > rubric.pass_percent > 50.0
         threshold = (
             (self.lesson.pass_percent if self.lesson else None)
             or (r.pass_percent if r else None)
@@ -639,15 +629,15 @@ class Notification(db.Model):
     __tablename__ = "notifications"
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     title = db.Column(db.String(200), nullable=False)
     message = db.Column(db.Text, nullable=False)
     notification_type = db.Column(db.String(50), default="info")
     is_read = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, server_default=func.now(), nullable=False)
 
-    related_classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id"), nullable=True)
-    related_course_id = db.Column(db.Integer, db.ForeignKey("courses.id"), nullable=True)
+    related_classroom_id = db.Column(db.Integer, db.ForeignKey("classrooms.id", ondelete="SET NULL"), nullable=True)
+    related_course_id = db.Column(db.Integer, db.ForeignKey("courses.id", ondelete="SET NULL"), nullable=True)
 
     user = db.relationship("User", backref=db.backref("notifications", lazy=True))
     classroom = db.relationship("Classroom", backref=db.backref("notifications", lazy=True))

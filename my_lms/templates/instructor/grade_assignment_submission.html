@@ -10,7 +10,7 @@
       <ol class="breadcrumb mb-0">
         <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
         <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
         <li class="breadcrumb-item active">Grades</li>
       </ol>
     </nav>
@@ -72,7 +72,7 @@
 
     <div class="card shadow-sm border-0 rounded-4 mt-3">
       <div class="card-body text-center">
-        <a href="{{ url_for('view_lesson', lesson_id=lesson.id) }}"
+        <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}"
            class="btn btn-outline-secondary rounded-pill shadow">
           <i class="fas fa-arrow-left me-1"></i> Back to Lesson
         </a>

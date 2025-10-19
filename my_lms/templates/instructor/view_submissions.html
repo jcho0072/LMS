@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% block title %}Student Submissions - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a>
+        </li>
+        <li class="breadcrumb-item">
+          <a class="text-decoration-none" href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a>
+        </li>
+        <li class="breadcrumb-item active">All Submissions</li>
+      </ol>
+    </nav>
+
+    <!-- Page Header -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h4 class="card-title mb-0 fw-semibold text-dark">
+            <i class="fas fa-clipboard-list me-2"></i>
+            Student Submissions - {{ lesson.title }}
+          </h4>
+          <div>
+            {% if lesson.quiz %}
+            <span class="badge bg-warning text-dark me-2">
+              <i class="fas fa-question-circle me-1"></i>
+              Quiz: {{ quiz_submissions|length }}
+            </span>
+            {% endif %}
+            {% if lesson.assignment %}
+            <span class="badge bg-info text-dark">
+              <i class="fas fa-file-alt me-1"></i>
+              Assignments: {{ assignment_submissions|length }}
+            </span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Combined Submissions Table -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="card-title mb-0 fw-semibold text-dark">
+          <i class="fas fa-list me-2"></i> All Submissions
+        </h5>
+      </div>
+      <div class="card-body p-0">
+        {% set has_submissions = quiz_submissions or assignment_submissions %}
+        {% if has_submissions %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Type</th>
+                  <th>Student</th>
+                  <th>Submitted At</th>
+                  <th>Status</th>
+                  <th>Score</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Quiz Submissions -->
+                {% for submission, student in quiz_submissions %}
+                <tr>
+                  <td>
+                    <span class="badge bg-warning text-dark">
+                      <i class="fas fa-question-circle me-1"></i> Quiz
+                    </span>
+                  </td>
+                  <td>
+                    <div>
+                      <strong>{{ student.full_name }}</strong>
+                      <br>
+                      <small class="text-muted">{{ student.email }}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <small>{{ submission.submitted_at|kltime }}</small>
+                  </td>
+                  <td>
+                    {% if submission.grade %}
+                      <span class="badge bg-{% if submission.grade.passed %}success{% else %}danger{% endif %}">
+                        {% if submission.grade.passed %}Passed{% else %}Failed{% endif %}
+                      </span>
+                    {% else %}
+                      <span class="badge bg-secondary">
+                        <i class="fas fa-hourglass-half me-1"></i> Pending
+                      </span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if submission.grade %}
+                      <strong>{{ submission.grade.total_points|round(2) }}</strong> / {{ submission.grade.max_points|round(2) }}
+                      <br>
+                      <small class="text-muted">({{ submission.grade.percent|round(2) }}%)</small>
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <a href="{{ url_for('grade_quiz_submission', submission_id=submission.id) }}"
+                       class="btn btn-sm btn-{% if submission.grade %}outline-{% endif %}warning rounded-pill">
+                      <i class="fas fa-{% if submission.grade %}edit{% else %}star{% endif %} me-1"></i> 
+                      {% if submission.grade %}Update{% else %}Grade{% endif %}
+                    </a>
+                  </td>
+                </tr>
+                {% endfor %}
+
+                <!-- Assignment Submissions -->
+                {% for submission, student in assignment_submissions %}
+                <tr>
+                  <td>
+                    <span class="badge bg-info text-dark">
+                      <i class="fas fa-file-alt me-1"></i> Assignment
+                    </span>
+                  </td>
+                  <td>
+                    <div>
+                      <strong>{{ student.full_name }}</strong>
+                      <br>
+                      <small class="text-muted">{{ student.email }}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <small>{{ submission.submitted_at|kltime }}</small>
+                  </td>
+                  <td>
+                    {% if submission.grade %}
+                      <span class="badge bg-{% if submission.grade.passed %}success{% else %}danger{% endif %}">
+                        {% if submission.grade.passed %}Passed{% else %}Failed{% endif %}
+                      </span>
+                    {% else %}
+                      <span class="badge bg-secondary">
+                        <i class="fas fa-hourglass-half me-1"></i> Pending
+                      </span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if submission.grade %}
+                      <strong>{{ submission.grade.total_points|round(2) }}</strong> / {{ submission.grade.max_points|round(2) }}
+                      <br>
+                      <small class="text-muted">({{ submission.grade.percent|round(2) }}%)</small>
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <a href="{{ url_for('grade_assignment_submission', submission_id=submission.id) }}"
+                       class="btn btn-sm btn-{% if submission.grade %}outline-{% endif %}info rounded-pill">
+                      <i class="fas fa-{% if submission.grade %}edit{% else %}star{% endif %} me-1"></i> 
+                      {% if submission.grade %}Update{% else %}Grade{% endif %}
+                    </a>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="p-5 text-center text-muted">
+            <i class="fas fa-inbox fa-4x mb-3 opacity-25"></i>
+            <h5>No Submissions Yet</h5>
+            <p class="mb-0">Student submissions will appear here once they submit their work.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Statistics Summary -->
+    {% if has_submissions %}
+    <div class="row mb-4">
+      <div class="col-md-6">
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-body">
+            <h6 class="fw-semibold text-dark mb-3">
+              <i class="fas fa-chart-bar me-2 text-primary"></i> Grading Progress
+            </h6>
+            {% set total = quiz_submissions|length + assignment_submissions|length %}
+            {% set graded = (quiz_submissions|selectattr('0.grade')|list|length) + (assignment_submissions|selectattr('0.grade')|list|length) %}
+            {% set pending = total - graded %}
+            <div class="d-flex justify-content-between mb-2">
+              <span>Total Submissions:</span>
+              <strong>{{ total }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+              <span>Graded:</span>
+              <strong class="text-success">{{ graded }}</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span>Pending:</span>
+              <strong class="text-warning">{{ pending }}</strong>
+            </div>
+            <div class="progress mt-3" style="height: 25px;">
+              {% set percent = (graded / total * 100)|round if total > 0 else 0 %}
+              <div class="progress-bar bg-success" role="progressbar" style="width: {{ percent }}%">
+                {{ percent }}%
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card shadow-sm border-0 rounded-4">
+          <div class="card-body">
+            <h6 class="fw-semibold text-dark mb-3">
+              <i class="fas fa-trophy me-2 text-warning"></i> Pass Rate
+            </h6>
+            {% set passed = (quiz_submissions|selectattr('0.grade.passed', 'equalto', true)|list|length) + (assignment_submissions|selectattr('0.grade.passed', 'equalto', true)|list|length) %}
+            <div class="d-flex justify-content-between mb-2">
+              <span>Passed:</span>
+              <strong class="text-success">{{ passed }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+              <span>Failed:</span>
+              <strong class="text-danger">{{ graded - passed }}</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span>Pass Rate:</span>
+              <strong class="text-info">{{ ((passed / graded * 100)|round) if graded > 0 else 0 }}%</strong>
+            </div>
+            <div class="progress mt-3" style="height: 25px;">
+              {% set pass_percent = (passed / graded * 100)|round if graded > 0 else 0 %}
+              <div class="progress-bar bg-success" role="progressbar" style="width: {{ pass_percent }}%">
+                {{ pass_percent }}%
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Bottom Actions -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-body text-center">
+        <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}"
+           class="btn btn-outline-secondary rounded-pill shadow text-dark">
+          <i class="fas fa-arrow-left me-1"></i> Back to Lesson
+        </a>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
