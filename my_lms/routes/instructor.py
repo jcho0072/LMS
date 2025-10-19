@@ -5,7 +5,7 @@ import pytz
 from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, 
                    QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, 
                    Classroom, ClassroomEnrollment, Notification, Rubric, 
-                   RubricCriterion, Assignment, AssignmentSubmission, Grade, AssignmentOption,
+                   RubricCriterion, Assignment, AssignmentSubmission, AssignmentQuestion, Grade, AssignmentOption,
                    AssignmentResource)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
@@ -1125,6 +1125,32 @@ def register_routes(app):
             questions=questions,
             now=datetime.now()
         )
+    
+    @app.post('/instructor/assignments/<int:assignment_id>/publish')
+    @login_required
+    def publish_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        a.is_published = True
+        lesson.status = 'pending'  # if your workflow requires re-approval on changes, keep or drop this
+        db.session.commit()
+        flash('Assignment published.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+    @app.post('/instructor/assignments/<int:assignment_id>/unpublish')
+    @login_required
+    def unpublish_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        a.is_published = False
+        db.session.commit()
+        flash('Assignment unpublished.', 'info')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
 
 
 
