@@ -1150,6 +1150,90 @@ def register_routes(app):
         db.session.commit()
         flash('Assignment unpublished.', 'info')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+    
+
+    @app.post('/instructor/assignments/<int:assignment_id>/resources')
+    @login_required
+    def add_assignment_resource(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = a.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        rtype = (request.form.get('resource_type') or 'note').strip()  # note|link|file
+        title = (request.form.get('title') or '').strip()
+        body = (request.form.get('body') or '').strip() if rtype == 'note' else None
+        url  = (request.form.get('url') or '').strip()  if rtype == 'link' else None
+        sort = int(request.form.get('sort_order') or 0)
+        visible = request.form.get('is_visible') == 'on'
+
+        file_path = None
+        if rtype == 'file' and 'file' in request.files:
+            up = request.files['file']
+            if up and up.filename:
+                file_path = save_uploaded_file(up)
+                if not file_path:
+                    flash('Invalid file type for resource.', 'danger')
+                    return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+        res = AssignmentResource(
+            assignment_id=a.id,
+            resource_type=rtype,
+            title=title,
+            body=body,
+            url=url,
+            file_path=file_path,
+            sort_order=sort,
+            is_visible=visible
+        )
+        lesson.status = 'pending'
+        db.session.add(res); db.session.commit()
+        flash('Resource added.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+
+    @app.post('/instructor/resources/<int:resource_id>/update')
+    @login_required
+    def update_assignment_resource(resource_id):
+        r = AssignmentResource.query.get_or_404(resource_id)
+        lesson = r.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        r.title = (request.form.get('title') or '').strip()
+        r.sort_order = int(request.form.get('sort_order') or r.sort_order or 0)
+        r.is_visible = request.form.get('is_visible') == 'on'
+
+        if r.resource_type == 'note':
+            r.body = (request.form.get('body') or '').strip()
+        elif r.resource_type == 'link':
+            r.url = (request.form.get('url') or '').strip()
+        elif r.resource_type == 'file' and 'file' in request.files:
+            up = request.files['file']
+            if up and up.filename:
+                new_path = save_uploaded_file(up)
+                if not new_path:
+                    flash('Invalid file type for resource.', 'danger')
+                    return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+                r.file_path = new_path
+
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Resource updated.', 'success')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
+
+    @app.post('/instructor/resources/<int:resource_id>/delete')
+    @login_required
+    def delete_assignment_resource(resource_id):
+        r = AssignmentResource.query.get_or_404(resource_id)
+        lesson = r.assignment.lesson
+        _ = _owns_lesson_or_403(lesson.id)
+
+        db.session.delete(r)
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Resource deleted.', 'info')
+        return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+
 
 
 
