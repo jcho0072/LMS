@@ -323,6 +323,8 @@ class Assignment(db.Model):
         onupdate=db.func.current_timestamp(),
     )
 
+    is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+
     questions = db.relationship(
         "AssignmentQuestion",
         backref="assignment",
@@ -333,6 +335,35 @@ class Assignment(db.Model):
 
     def __repr__(self) -> str:
         return f"<Assignment lesson_id={self.lesson_id}>"
+    
+
+class AssignmentResource(db.Model):
+    __tablename__ = "assignment_resources"
+
+    id = db.Column(db.Integer, primary_key=True)
+    assignment_id = db.Column(
+        db.Integer, db.ForeignKey("assignments.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+
+    # 'link' -> use url, 'file' -> use file_path, 'note' -> use body
+    resource_type = db.Column(
+        db.Enum("link", "file", "note", name="assignment_resource_type"),
+        nullable=False, server_default="note"
+    )
+
+    title = db.Column(db.String(200), nullable=True)
+    body = db.Column(db.Text)            # rich/long instructional notes (optional)
+    url = db.Column(db.String(1000))     # for reading list links
+    file_path = db.Column(db.String(500))# for uploaded files
+    sort_order = db.Column(db.Integer, nullable=False, server_default="0")
+
+    is_visible = db.Column(db.Boolean, nullable=False, server_default=text("TRUE"))
+
+    assignment = db.relationship("Assignment", backref=db.backref(
+        "resources", cascade="all, delete-orphan", order_by="AssignmentResource.sort_order", lazy=True
+    ))
+
 
 
 class AssignmentQuestion(db.Model):
