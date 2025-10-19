@@ -1170,7 +1170,7 @@ def register_routes(app):
         if rtype == 'file' and 'file' in request.files:
             up = request.files['file']
             if up and up.filename:
-                file_path = save_uploaded_file(up)
+                file_path = save_uploaded_file(up, subfolder="resources")
                 if not file_path:
                     flash('Invalid file type for resource.', 'danger')
                     return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1209,7 +1209,7 @@ def register_routes(app):
         elif r.resource_type == 'file' and 'file' in request.files:
             up = request.files['file']
             if up and up.filename:
-                new_path = save_uploaded_file(up)
+                new_path = save_uploaded_file(up, subfolder="resources")
                 if not new_path:
                     flash('Invalid file type for resource.', 'danger')
                     return redirect(url_for('manage_assignment', lesson_id=lesson.id))

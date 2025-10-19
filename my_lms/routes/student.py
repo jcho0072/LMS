@@ -686,7 +686,7 @@ def register_routes(app):
         if assignment.allow_file and "assignment_file" in request.files:
             file = request.files["assignment_file"]
             if file and file.filename:
-                saved = save_uploaded_file(file)
+                saved = save_uploaded_file(file, subfolder="submissions")
                 if not saved:
                     flash("Invalid file type. Allowed types: PDF, DOC, PPT, images/ZIP.", "danger")
                     return redirect(url_for("view_assignment", lesson_id=lesson_id))
