@@ -4,7 +4,7 @@ import os
 from flask import Flask, redirect, url_for, flash
 from flask_login import LoginManager
 from config import Config
-from models import db, User, Lesson
+from models import db, User, Lesson, Notification
 import pytz
 from utils.scheduler import close_overdue_classrooms
 
@@ -72,6 +72,7 @@ from routes.instructor import register_routes as register_instructor_routes
 from routes.student import register_routes as register_student_routes
 from routes.main import register_routes as register_main_routes
 from routes.classroom import register_routes as register_classroom_routes
+from routes.instructor_grading import bp as grading_bp
 
 register_auth_routes(app)
 register_admin_routes(app)
@@ -79,6 +80,7 @@ register_instructor_routes(app)
 register_student_routes(app)
 register_main_routes(app)
 register_classroom_routes(app)
+app.register_blueprint(grading_bp)
 
 # ----------------------------
 # DB bootstrap (dev convenience)

@@ -18,9 +18,9 @@
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
       <h2 class="fw-bold text-dark mb-0">Edit Course</h2>
-      <a href="{{ url_for('my_courses') }}"
+      <a href="{{ url_for('view_course', course_id=course.id) }}"
          class="btn btn-outline-secondary rounded-pill shadow text-dark">
-        <i class="fas fa-arrow-left me-1"></i> Back to Courses
+        <i class="fas fa-arrow-left me-1"></i> Back to Course Details
       </a>
     </div>
 
@@ -51,7 +51,7 @@
                 <button type="submit" class="btn btn-primary rounded-pill shadow text-dark">
                   <i class="fas fa-save me-1"></i> Update Course
                 </button>
-                <a href="{{ url_for('my_courses') }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
+                <a href="{{ url_for('view_course', course_id=course.id) }}" class="btn btn-outline-secondary rounded-pill shadow text-dark">
                   Cancel
                 </a>
               </div>

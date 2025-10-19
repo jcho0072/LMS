@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Assignment – {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=course_id) }}">Lessons</a></li>
+        <li class="breadcrumb-item active">Assignment</li>
+      </ol>
+    </nav>
+
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <h4 class="mb-0 fw-semibold text-dark">{{ lesson.title }} — Assignment</h4>
+      </div>
+
+      <div class="card-body">
+        {% if assignment.description %}
+          <div class="mb-3">
+            <h6 class="fw-semibold text-dark mb-2">Instructions</h6>
+            <div class="text-muted">{{ assignment.description }}</div>
+          </div>
+        {% endif %}
+
+        {% if lesson.deadline %}
+          <div class="mb-3">
+            <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning text-dark{% endif %}">
+              Deadline: {{ lesson.deadline|kltime }}
+              {% if lesson.deadline < now %}(Past Due){% endif %}
+            </span>
+          </div>
+        {% endif %}
+
+        {% if lesson.deadline and lesson.deadline < now %}
+          <div class="alert alert-danger rounded-4">
+            <i class="fas fa-exclamation-triangle me-1"></i> Submission closed.
+          </div>
+        {% else %}
+          <form action="{{ url_for('submit_assignment', lesson_id=lesson.id, course_id=course_id) }}"
+                method="post" enctype="multipart/form-data" class="vstack gap-4">
+
+            {% if assignment.allow_file %}
+              <div>
+                <label class="form-label fw-semibold">Upload file (optional unless your instructor requires it)</label>
+                <input class="form-control" type="file" name="file_upload">
+                <div class="form-text">Accepted: PDF, DOCX, ZIP (validated server-side).</div>
+              </div>
+            {% endif %}
+
+            {% if assignment.questions %}
+              <div>
+                <h6 class="fw-semibold text-dark mb-2">Short-answer questions</h6>
+                <div class="vstack gap-3">
+                  {% for q in assignment.questions %}
+                    <div class="card border-0 shadow-sm rounded-4">
+                      <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                          <span class="fw-semibold">Q{{ loop.index }}. {{ q.prompt }}</span>
+                          <span class="badge bg-light text-dark border">Max {{ q.max_points }}</span>
+                        </div>
+                        <textarea class="form-control mt-2" rows="3"
+                                  name="saq_answer_{{ q.id }}"
+                                  placeholder="Your answer"></textarea>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endif %}
+
+            <div class="d-flex justify-content-end gap-2">
+              <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
+                 class="btn btn-outline-secondary rounded-pill">
+                Cancel
+              </a>
+              <button type="submit" class="btn btn-success rounded-pill">
+                <i class="fas fa-paper-plane me-1"></i> Submit Assignment
+              </button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4 mt-3">
+      <div class="card-body text-center">
+        <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
+           class="btn btn-outline-secondary rounded-pill">
+          <i class="fas fa-arrow-left me-1"></i> Back to Lesson
+        </a>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

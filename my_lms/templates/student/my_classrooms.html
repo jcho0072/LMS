@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}My Classrooms - Student Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('student_dashboard') }}" class="text-decoration-none">Dashboard</a>
+        </li>
+        <li class="breadcrumb-item active">My Classrooms</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">My Classrooms</h2>
+      <span class="badge bg-primary rounded-pill shadow-sm">
+        {{ active_classrooms|length + completed_classrooms|length }} total
+      </span>
+    </div>
+
+    <!-- Active Classrooms -->
+    {% if active_classrooms %}
+      <h4 class="mb-3 text-dark">
+        <i class="fas fa-chalkboard-teacher text-success"></i> Active Classrooms
+      </h4>
+      <div class="row mb-4">
+        {% for item in active_classrooms %}
+        <div class="col-md-6 col-lg-4 mb-4">
+          <div class="card h-100 shadow-sm border-0 rounded-4">
+            <div class="card-header bg-white border-0" style="border-top:4px solid #28a745;">
+              <div class="d-flex align-items-center justify-content-between">
+                <h5 class="card-title mb-0 fw-semibold text-dark">
+                  {{ item.classroom.name }}
+                </h5>
+                <span class="badge rounded-pill bg-success">Active</span>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <!-- Course Info -->
+              <p class="mb-2 text-muted">
+                <strong class="text-dark"><i class="fas fa-book"></i> Course:</strong>
+                {{ item.course.title }}
+              </p>
+
+              <!-- Instructor Info -->
+              <p class="mb-2 text-muted">
+                <strong class="text-dark"><i class="fas fa-user-tie"></i> Instructor:</strong>
+                {% if item.instructor.title %}{{ item.instructor.title }} {% endif %}
+                {{ item.instructor.first_name }} {{ item.instructor.last_name }}
+              </p>
+
+              <!-- Classroom Code -->
+              <p class="mb-2 text-muted">
+                <strong class="text-dark"><i class="fas fa-key"></i> Code:</strong>
+                <code class="bg-light px-2 py-1 rounded">{{ item.classroom.code }}</code>
+              </p>
+
+              <!-- Duration -->
+              <div class="d-flex justify-content-between align-items-center mt-3">
+                <small class="text-muted">
+                  <i class="fas fa-calendar"></i> {{ item.classroom.start_date }} 
+                </small>
+                <small class="text-muted">
+                  <i class="fas fa-clock"></i> {{ item.classroom.duration_weeks }} weeks
+                </small>
+              </div>
+
+              <!-- Enrolled Date -->
+              <div class="mt-2">
+                <small class="text-muted">
+                  <i class="fas fa-calendar-check"></i> Enrolled: {{ item.enrollment.enrolled_at|kltime }}
+                </small>
+              </div>
+            </div>
+
+            <div class="card-footer bg-transparent border-0">
+              <div class="d-grid gap-2">
+                <a href="{{ url_for('student_classroom_lessons', classroom_id=item.classroom.id) }}"
+                   class="btn btn-primary btn-sm rounded-pill shadow">
+                  <i class="fas fa-book-open"></i> View Lessons
+                </a>
+                <a href="{{ url_for('student_view_classroom', classroom_id=item.classroom.id) }}"
+                   class="btn btn-outline-success btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-info-circle"></i> Classroom Info
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Completed Classrooms -->
+    {% if completed_classrooms %}
+      <h4 class="mb-3 text-dark">
+        <i class="fas fa-check-circle text-secondary"></i> Completed Classrooms
+      </h4>
+      <div class="row mb-4">
+        {% for item in completed_classrooms %}
+        <div class="col-md-6 col-lg-4 mb-4">
+          <div class="card h-100 shadow-sm border-0 rounded-4">
+            <div class="card-header bg-white border-0" style="border-top:4px solid #6c757d;">
+              <div class="d-flex align-items-center justify-content-between">
+                <h5 class="card-title mb-0 fw-semibold text-dark">
+                  {{ item.classroom.name }}
+                </h5>
+                <span class="badge rounded-pill bg-secondary">{{ item.classroom.status|capitalize }}</span>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <!-- Course Info -->
+              <p class="mb-2 text-muted">
+                <strong class="text-dark"><i class="fas fa-book"></i> Course:</strong>
+                {{ item.course.title }}
+              </p>
+
+              <!-- Instructor Info -->
+              <p class="mb-2 text-muted">
+                <strong class="text-dark"><i class="fas fa-user-tie"></i> Instructor:</strong>
+                {% if item.instructor.title %}{{ item.instructor.title }} {% endif %}
+                {{ item.instructor.first_name }} {{ item.instructor.last_name }}
+              </p>
+
+              <!-- Duration -->
+              <div class="d-flex justify-content-between align-items-center mt-3">
+                <small class="text-muted">
+                  <i class="fas fa-calendar"></i> {{ item.classroom.start_date }}
+                </small>
+                <small class="text-muted">
+                  <i class="fas fa-clock"></i> {{ item.classroom.duration_weeks }} weeks
+                </small>
+              </div>
+            </div>
+
+            <div class="card-footer bg-transparent border-0">
+              <div class="d-grid gap-2">
+                <a href="{{ url_for('student_classroom_lessons', classroom_id=item.classroom.id) }}"
+                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-book-open"></i> View Lessons
+                </a>
+                <a href="{{ url_for('student_view_classroom', classroom_id=item.classroom.id) }}"
+                   class="btn btn-outline-secondary btn-sm rounded-pill shadow text-dark">
+                  <i class="fas fa-info-circle"></i> Classroom Info
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- No Classrooms Message -->
+    {% if not active_classrooms and not completed_classrooms %}
+      <div class="alert alert-light border shadow-sm rounded-4">
+        <h5 class="mb-1 text-dark">
+          <i class="fas fa-info-circle"></i> Not enrolled in any classrooms
+        </h5>
+        <p class="mb-0 text-muted">
+          You haven't been assigned to any classrooms yet. Your instructor will enroll you when a classroom is created.
+        </p>
+      </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

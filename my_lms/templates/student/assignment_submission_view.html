@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}Submission – {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=submission.course_id) }}">Lessons</a></li>
+        <li class="breadcrumb-item active">Assignment Submission</li>
+      </ol>
+    </nav>
+
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+        <h4 class="mb-0 fw-semibold text-dark">{{ lesson.title }} — Submission</h4>
+      </div>
+
+      <div class="card-body">
+        <div class="mb-3">
+          <span class="badge bg-light text-dark border">Submitted: {{ submission.submitted_at|kltime }}</span>
+        </div>
+
+        {% if submission.file_path %}
+          <div class="mb-4">
+            <h6 class="fw-semibold text-dark">Uploaded file</h6>
+            <div class="card border-0 shadow-sm rounded-4">
+              <div class="card-body d-flex align-items-center justify-content-between">
+                <span>{{ submission.file_path.split('/')[-1] }}</span>
+                <a class="btn btn-outline-primary btn-sm rounded-pill"
+                   href="{{ url_for('download_file', filename=submission.file_path) }}" download>
+                  <i class="fas fa-download me-1"></i> Download
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+
+        {% if answers %}
+          <div class="mb-4">
+            <h6 class="fw-semibold text-dark">Your answers</h6>
+            <div class="vstack gap-3">
+              {% for a in answers %}
+                <div class="card border-0 shadow-sm rounded-4">
+                  <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                      <span class="fw-semibold">Q{{ loop.index }}. {{ a.question.prompt }}</span>
+                      <span class="badge bg-light text-dark border">Max {{ a.question.max_points }}</span>
+                    </div>
+                    <div class="mt-2">
+                      <div class="small text-muted mb-1">Your answer:</div>
+                      <div class="border rounded-3 p-2 bg-light">{{ a.answer_text or '-' }}</div>
+                    </div>
+                    {% if a.score is not none %}
+                      <div class="mt-2">
+                        <span class="badge bg-info">Score: {{ a.score }} / {{ a.question.max_points }}</span>
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if grade %}
+          <div class="alert alert-{% if grade.passed %}success{% else %}danger{% endif %} rounded-4">
+            <strong>Graded:</strong>
+            {{ grade.total_points|round(2) }} / {{ grade.max_points|round(2) }}
+            ({{ grade.percent|round(2) }}%)
+            {% if grade.passed %}<span class="ms-2 badge bg-success">Passed</span>{% else %}<span class="ms-2 badge bg-danger">Not Passed</span>{% endif %}
+            <div class="small text-muted mt-1">Graded on: {{ grade.graded_at|kltime }}</div>
+            {% if grade.feedback %}<div class="mt-2">{{ grade.feedback }}</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="alert alert-warning rounded-4">
+            <i class="fas fa-hourglass-half me-1"></i> Awaiting manual grading.
+          </div>
+        {% endif %}
+
+        <div class="d-flex justify-content-end">
+          <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
+             class="btn btn-outline-secondary rounded-pill">
+            Back to Lesson
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

@@ -1,8 +1,11 @@
-from flask import render_template, redirect, url_for, flash, request
+from flask import render_template, redirect, url_for, flash, request, abort
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
-from models import Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson
+from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, 
+                   QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, 
+                   Classroom, ClassroomEnrollment, Notification, Rubric, 
+                   RubricCriterion, Assignment, AssignmentSubmission, Grade)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify 
@@ -50,10 +53,60 @@ def recompute_course_credits(course_id: int) -> None:
         course.credits = int(total or 0)
         db.session.commit()
 
+def _owns_classroom(classroom_id: int):
+    """
+    Return classroom if current user (instructor/admin) owns it; else None.
+    """
+    c = Classroom.query.get_or_404(classroom_id)
+    if current_user.role == "admin":
+        return c
+    if current_user.role == "instructor" and current_user.status == "approved" and c.instructor_id == current_user.id:
+        return c
+    return None
+
+def _notify_enrollment(student: User, classroom: Classroom):
+    """
+    Create an in-app notification for a newly enrolled student.
+    """
+    title = f'Enrolled in "{classroom.name}"'
+    msg = (
+        f'You have been enrolled in the classroom "{classroom.name}". '
+        f'Course ID: {classroom.course_id}.'
+    )
+    n = Notification(
+        user_id=student.id,
+        title=title,
+        message=msg,
+        notification_type="classroom_enrollment",
+        related_classroom_id=classroom.id,
+        related_course_id=classroom.course_id,
+        is_read=False,
+    )
+    db.session.add(n)
+
+def check_lesson_status_for_publish(course_id):
+    """
+    Helper function to check if all lessons in a course are approved
+    """
+    course_lessons = db.session.query(Lesson).join(CourseLesson).filter(
+        CourseLesson.course_id == course_id
+    ).all()
+    
+    for lesson in course_lessons:
+        if lesson.status in ['pending', 'rejected']:
+            return False, lesson
+    return True, None
+
+
 def register_routes(app):
     """
     Register all instructor-related routes
     """
+    
+    # =====================================================================
+    # COURSE MANAGEMENT ROUTES
+    # =====================================================================
+    
     @app.route('/instructor/courses')
     @login_required
     def my_courses():
@@ -103,7 +156,7 @@ def register_routes(app):
             title = request.form.get('title')
             description = request.form.get('description')
             
-            # Vertify data
+            # Verify data
             errors = False
             if not title:
                 flash('Course title is required.', 'danger')
@@ -150,6 +203,173 @@ def register_routes(app):
         
         return render_template('instructor/course_detail.html', course=course)
 
+    @app.route('/instructor/courses/<int:course_id>/edit', methods=['GET', 'POST'])
+    @login_required
+    def edit_course(course_id):
+        """
+        Edit a course (draft, published, or archived)
+        Instructors can update title and description for courses in any status
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Check the course to ensure it belongs to the current instructor
+        # Allow editing for draft, approved (published), and archived courses
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status.in_(['draft', 'approved', 'archived'])
+        ).first_or_404()
+        
+        if request.method == 'POST':
+            # Obtain form data
+            title = request.form.get('title')
+            description = request.form.get('description')
+            
+            # Verify data
+            errors = False
+            if not title:
+                flash('Course title is required.', 'danger')
+                errors = True
+            
+            # If any errors, return to edit course page
+            if errors:
+                return render_template('instructor/edit_course.html', course=course)
+            
+            # Update course (keep existing credits value and status)
+            course.title = title
+            course.description = description
+            db.session.commit()
+            
+            flash(f'Course "{title}" updated successfully!', 'success')
+            return redirect(url_for('view_course', course_id=course.id))
+        
+        return render_template('instructor/edit_course.html', course=course)
+
+    @app.route('/instructor/courses/<int:course_id>/delete', methods=['POST'])
+    @login_required
+    def delete_course(course_id):
+        """
+        Delete a draft or pending course
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Check the course to ensure it belongs to the current instructor and is draft or pending
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status.in_(['draft', 'pending'])
+        ).first_or_404()
+        
+        # Delete all related data
+        CourseLesson.query.filter_by(course_id=course_id).delete()
+        CourseEnrollment.query.filter_by(course_id=course_id).delete()
+        
+        db.session.delete(course)
+        db.session.commit()
+        
+        flash(f'Course "{course.title}" deleted successfully!', 'success')
+        return redirect(url_for('my_courses'))
+
+    @app.route('/instructor/courses/<int:course_id>/publish', methods=['POST'])
+    @login_required
+    def publish_course(course_id):
+        """
+        Publish a draft course (requires admin approval)
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Check the course to ensure it belongs to the current instructor and is draft
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status == 'draft'
+        ).first_or_404()
+        
+        # Check if course has any lessons with pending or rejected status
+        course_lessons = db.session.query(Lesson).join(CourseLesson).filter(
+            CourseLesson.course_id == course_id
+        ).all()
+        
+        for lesson in course_lessons:
+            if lesson.status in ['pending', 'rejected']:
+                flash(f'Cannot publish course. Lesson "{lesson.title}" is {lesson.status}. Please ensure all lessons are approved before publishing.', 'danger')
+                return redirect(url_for('my_courses'))
+        
+        # Change status to pending for admin approval
+        course.status = 'pending'
+        db.session.commit()
+        
+        flash(f'Course "{course.title}" submitted for publication. Waiting for administrator approval.', 'info')
+        return redirect(url_for('my_courses'))
+
+    @app.route('/instructor/courses/<int:course_id>/archive', methods=['POST'])
+    @login_required
+    def archive_course(course_id):
+        """
+        Archive a published course
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Check the course to ensure it belongs to the current instructor and is approved
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status == 'approved'
+        ).first_or_404()
+        
+        # Archive the course
+        course.status = 'archived'
+        course.archived_at = datetime.utcnow()
+        db.session.commit()
+        
+        flash(f'Course "{course.title}" archived successfully!', 'success')
+        return redirect(url_for('my_courses'))
+    
+    @app.route('/instructor/courses/<int:course_id>/republish', methods=['POST'])
+    @login_required
+    def republish_course(course_id):
+        # gate
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        # must be your archived course
+        course = Course.query.filter(
+            Course.id == course_id,
+            Course.instructor_id == current_user.id,
+            Course.status == 'archived'
+        ).first_or_404()
+
+        # ensure lessons are still OK to be visible
+        ok, bad = check_lesson_status_for_publish(course_id)
+        if not ok:
+            flash(f'Cannot republish. Lesson "{bad.title}" is {bad.status}.', 'danger')
+            return redirect(url_for('view_course', course_id=course.id))
+
+        course.status = 'approved'
+        course.published_at = datetime.utcnow()
+        course.archived_at = None
+        db.session.commit()
+
+        flash(f'Course "{course.title}" republished successfully!', 'success')
+        return redirect(url_for('my_courses'))
+
+    # =====================================================================
+    # COURSE STUDENT MANAGEMENT ROUTES
+    # =====================================================================
+    
     @app.route('/instructor/courses/<int:course_id>/students')
     @login_required
     def manage_students(course_id):
@@ -211,9 +431,47 @@ def register_routes(app):
         
         return redirect(url_for('manage_students', course_id=course_id))
 
+    @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
+    @login_required
+    def set_course_grade(course_id, student_id):
+        # gate
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        course = Course.query.filter_by(id=course_id, instructor_id=current_user.id).first_or_404()
+
+        enr = CourseEnrollment.query.filter_by(course_id=course.id, student_id=student_id).first_or_404()
+
+        grade = _parse_grade(request.form.get('grade'))
+        if grade is None:
+            # Support JSON clients too
+            j = request.get_json(silent=True) or {}
+            grade = _parse_grade(j.get('grade'))
+
+        if grade is None:
+            # HTML fallback
+            if request.content_type and 'json' in request.content_type:
+                return jsonify({'ok': False, 'error': 'Grade must be an integer 0–100.'}), 400
+            flash('Grade must be an integer between 0 and 100.', 'danger')
+            return redirect(url_for('manage_students', course_id=course.id))
+
+        enr.grade = grade
+        db.session.commit()
+
+        # JSON for AJAX; redirect for normal form
+        if request.content_type and 'json' in request.content_type:
+            return jsonify({'ok': True, 'grade': grade})
+        flash('Grade updated.', 'success')
+        return redirect(url_for('manage_students', course_id=course.id))
+
+    # =====================================================================
+    # COURSE LESSON MANAGEMENT ROUTES
+    # =====================================================================
+    
     @app.route('/instructor/courses/<int:course_id>/lessons')
     @login_required
-    def course_lessons(course_id):
+    def instructor_course_lessons(course_id):
         """
         Display all lessons of a course and manage lesson assignments
         """
@@ -241,7 +499,7 @@ def register_routes(app):
             ~Lesson.id.in_(assigned_lesson_ids) if assigned_lesson_ids else True
         ).order_by(Lesson.title).all()
         
-        return render_template('instructor/course_lessons.html', 
+        return render_template('instructor/instructor_course_lessons.html', 
                              course=course, 
                              lessons=lessons,
                              available_lessons=available_lessons,
@@ -321,7 +579,71 @@ def register_routes(app):
         
         return redirect(url_for('course_lessons', course_id=course_id))
 
+    # =====================================================================
+    # LESSON MANAGEMENT ROUTES
+    # =====================================================================
     
+    @app.route('/instructor/lessons')
+    @login_required
+    def my_lessons():
+        """
+        Display all lessons created by the instructor
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Display all lessons created by the instructor
+        lessons = Lesson.query.filter_by(instructor_id=current_user.id).order_by(Lesson.created_at.desc()).all()
+        
+        return render_template('instructor/my_lessons.html', lessons=lessons)
+
+    @app.route('/instructor/lessons/<int:lesson_id>')
+    @login_required
+    def instructor_view_lesson(lesson_id):
+        """
+        View lesson details (instructor_view_lesson.html)
+        Shows lesson overview with submission counts
+        """
+        lesson = Lesson.query.get_or_404(lesson_id)
+
+        # Gate: only instructor who owns it
+        if current_user.role != 'instructor' or lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+
+        # Load quiz submissions
+        quiz_submissions = []
+        if lesson.quiz:
+            quiz_submissions = (
+                db.session.query(QuizSubmission, User)
+                .join(User, QuizSubmission.student_id == User.id)
+                .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+                .order_by(QuizSubmission.submitted_at.desc())
+                .all()
+            )
+        
+        # Load assignment submissions
+        assignment_submissions = []
+        if lesson.assignment:
+            assignment_submissions = (
+                db.session.query(AssignmentSubmission, User)
+                .join(User, AssignmentSubmission.student_id == User.id)
+                .filter(AssignmentSubmission.assignment_id == lesson.assignment.id)
+                .order_by(AssignmentSubmission.submitted_at.desc())
+                .all()
+            )
+
+        return render_template(
+            'instructor/instructor_view_lesson.html',
+            lesson=lesson,
+            quiz_submissions=quiz_submissions,
+            assignment_submissions=assignment_submissions,
+            now=datetime.now(),
+            is_preview=False
+        )
+
     @app.route('/instructor/lessons/<int:lesson_id>/preview')
     @login_required
     def preview_pending_lesson(lesson_id):
@@ -341,8 +663,704 @@ def register_routes(app):
             flash('Access denied.', 'danger')
             return redirect(url_for('home'))
         
-        return render_template('instructor/view_lesson.html', lesson=lesson, now=datetime.now(), is_preview=True)
+        return render_template('instructor/instructor_view_lesson.html', 
+                            lesson=lesson, 
+                            quiz_submissions=[],
+                            assignment_submissions=[],
+                            now=datetime.now(), 
+                            is_preview=True)
 
+    @app.route('/instructor/lessons/create', methods=['GET', 'POST'])
+    @login_required
+    def create_lesson():
+        """
+        Create a new lesson
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        if request.method == 'POST':
+            # Get form data
+            title = request.form.get('title')
+            description = request.form.get('description')
+            order = request.form.get('order', 0)
+            deadline_str = request.form.get('deadline')
+            has_text = request.form.get('has_text') == 'on'
+            has_video = request.form.get('has_video') == 'on'
+            has_file = request.form.get('has_file') == 'on'
+            has_quiz = request.form.get('has_quiz') == 'on'
+            has_assignment = request.form.get('has_assignment') == 'on'
+            assignment_description = (request.form.get('assignment_description', '').strip()
+            if has_assignment else None)
+            assignment_allow_file = (request.form.get('assignment_allow_file') == 'on'
+                if has_assignment else False)
+            content = request.form.get('content', '').strip() if has_text else None
+            video_url = request.form.get('video_url', '').strip() if has_video else None
+            quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
+            quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
+            
+            # Verify data
+            errors = False
+            if not title:
+                flash('Lesson title is required.', 'danger')
+                errors = True
+            
+            if not description:
+                flash('Lesson description is required.', 'danger')
+                errors = True
+            
+            if not (has_text or has_video or has_file or has_quiz or has_assignment):
+                flash('Please select at least one content type for the lesson.', 'danger')
+                errors = True
+            
+            # Validate content fields if selected
+            if has_text and not content:
+                flash('Text content is required when text content is selected.', 'danger')
+                errors = True
+            
+            if has_video and not video_url:
+                flash('Video URL is required when video content is selected.', 'danger')
+                errors = True
+            
+            if has_quiz and not quiz_title:
+                flash('Quiz title is required when quiz is selected.', 'danger')
+                errors = True
+            
+            if has_quiz and not quiz_description:
+                flash('Quiz description is required when quiz is selected.', 'danger')
+                errors = True
+
+            credits_raw = request.form.get('credits')
+            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
+            if credits is None:
+                flash('Credits must be an integer between 1 and 6.', 'danger')
+                errors = True
+
+            # Handle file uploading
+            file_path = None
+            if has_file:
+                # Check if file was uploaded
+                if 'file' not in request.files:
+                    flash('File is required when file content is selected.', 'danger')
+                    errors = True
+                else:
+                    file = request.files['file']
+                    if not file or not file.filename:
+                        flash('File is required when file content is selected.', 'danger')
+                        errors = True
+                    else:
+                        file_path = save_uploaded_file(file)
+                        if not file_path:
+                            flash('Invalid file type. Allowed types: PDF, DOC, PPT, images.', 'danger')
+                            errors = True
+            
+            if errors:
+                # Preserve form data when validation fails
+                form_data = {
+                    'title': title,
+                    'description': description,
+                    'order': order,
+                    'deadline': deadline_str,
+                    'has_text': has_text,
+                    'has_video': has_video,
+                    'has_file': has_file,
+                    'has_quiz': has_quiz,
+                    'has_assignment': has_assignment,
+                    'assignment_description': assignment_description,'assignment_allow_file': assignment_allow_file,
+                    'content': content,
+                    'video_url': video_url,
+                    'quiz_title': quiz_title,
+                    'quiz_description': quiz_description,
+                    'credits' : credits_raw
+                }
+                return render_template('instructor/create_lesson_standalone.html', **form_data)
+            
+            # Create new lesson
+            new_lesson = Lesson(
+                title=title,
+                description=description,
+                content=content,
+                video_url=video_url,
+                file_path=file_path, 
+                order=int(order),
+                deadline=parse_deadline_with_timezone(deadline_str),
+                instructor_id=current_user.id,
+                status='pending',
+                credits=credits
+            )
+            db.session.add(new_lesson)
+            db.session.flush()
+            
+            # Create quiz if needed
+            if has_quiz:
+                quiz = Quiz(title=quiz_title or f"Quiz for {title}", 
+                            description=quiz_description, 
+                            lesson_id=new_lesson.id)
+                db.session.add(quiz)
+            
+            # Create assignment if needed
+            if has_assignment:
+                assignment = Assignment(
+                    lesson_id=new_lesson.id,
+                    description=assignment_description or '',
+                    allow_file=assignment_allow_file
+                )
+                db.session.add(assignment)
+
+            db.session.commit()
+            
+            # If quiz was created, redirect to manage quiz questions
+            if has_quiz and new_lesson.quiz:
+                flash(f'Lesson "{title}" created successfully! Now you can add quiz questions.', 'info')
+                return redirect(url_for('manage_quiz', lesson_id=new_lesson.id))
+            else:
+                flash(f'Lesson "{title}" created successfully! Waiting for administrator approval.', 'info')
+                return redirect(url_for('my_lessons'))
+        
+        return render_template('instructor/create_lesson_standalone.html')
+
+    @app.route('/instructor/lessons/<int:lesson_id>/edit', methods=['GET', 'POST'])
+    @login_required
+    def edit_lesson(lesson_id):
+        """
+        Edit a lesson (supports Text, Video, File, Quiz, Assignment)
+        """
+        # Access control
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+
+        if request.method == 'POST':
+            # -------------------- Read flags --------------------
+            has_text       = request.form.get('has_text') == 'on'
+            has_video      = request.form.get('has_video') == 'on'
+            has_file       = request.form.get('has_file') == 'on'
+            has_quiz       = request.form.get('has_quiz') == 'on'
+            has_assignment = request.form.get('has_assignment') == 'on'
+
+            # -------------------- Read fields -------------------
+            title        = (request.form.get('title') or '').strip()
+            description  = (request.form.get('description') or '').strip()
+            order_raw    = request.form.get('order', 0)
+            deadline_str = request.form.get('deadline')
+
+            content         = (request.form.get('content') or '').strip() if has_text else None
+            video_url       = (request.form.get('video_url') or '').strip() if has_video else None
+            quiz_title      = (request.form.get('quiz_title') or '').strip() if has_quiz else None
+            quiz_description= (request.form.get('quiz_description') or '').strip() if has_quiz else None
+
+            assignment_description = (
+                (request.form.get('assignment_description') or '').strip()
+                if has_assignment else None
+            )
+            assignment_allow_file = (
+                request.form.get('assignment_allow_file') == 'on'
+                if has_assignment else False
+            )
+
+            # -------------------- Validate ----------------------
+            errors = False
+            if not title:
+                flash('Lesson title is required.', 'danger'); errors = True
+            if not description:
+                flash('Lesson description is required.', 'danger'); errors = True
+
+            # Include assignment in the at-least-one check
+            if not (has_text or has_video or has_file or has_quiz or has_assignment):
+                flash('Please select at least one content type for the lesson.', 'danger'); errors = True
+
+            if has_text and not content:
+                flash('Text content is required when text content is selected.', 'danger'); errors = True
+            if has_video and not video_url:
+                flash('Video URL is required when video content is selected.', 'danger'); errors = True
+            if has_quiz and (not quiz_title or not quiz_description):
+                flash('Quiz title and description are required when quiz is selected.', 'danger'); errors = True
+
+            credits_raw = request.form.get('credits')
+            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
+            if credits is None:
+                flash('Credits must be an integer between 1 and 6.', 'danger'); errors = True
+
+            # File handling (keep old file if none uploaded)
+            file_path = lesson.file_path
+            if has_file:
+                if 'file' not in request.files:
+                    if not file_path:
+                        flash('File is required when file content is selected.', 'danger'); errors = True
+                else:
+                    up = request.files['file']
+                    if up and up.filename:
+                        file_path = save_uploaded_file(up)
+                        if not file_path:
+                            flash('Invalid file type. Allowed types: PDF, DOC, PPT, images.', 'danger'); errors = True
+                    else:
+                        if not file_path:
+                            flash('File is required when file content is selected.', 'danger'); errors = True
+
+            if errors:
+                # Re-render with current values so the user doesn't lose inputs
+                return render_template(
+                    'instructor/create_lesson_standalone.html',
+                    lesson=lesson,
+                    title=title,
+                    description=description,
+                    order=order_raw,
+                    deadline=deadline_str,
+                    has_text=has_text,
+                    has_video=has_video,
+                    has_file=has_file,
+                    has_quiz=has_quiz,
+                    has_assignment=has_assignment,
+                    assignment_description=assignment_description,
+                    assignment_allow_file=assignment_allow_file,
+                    content=content,
+                    video_url=video_url,
+                    quiz_title=quiz_title,
+                    quiz_description=quiz_description,
+                    credits=credits_raw
+                )
+
+            # -------------------- Persist lesson ----------------
+            lesson.title = title
+            lesson.description = description
+            lesson.order = int(order_raw or 0)
+            lesson.deadline = parse_deadline_with_timezone(deadline_str)
+            lesson.status = 'pending'
+            lesson.credits = credits
+
+            # content fields
+            lesson.content   = content if has_text else None
+            lesson.video_url = video_url if has_video else None
+            lesson.file_path = file_path if has_file else None
+
+            # -------------------- Quiz --------------------------
+            quiz_was_created = False
+            if has_quiz:
+                if lesson.quiz:
+                    lesson.quiz.title = quiz_title or f"Quiz for {title}"
+                    lesson.quiz.description = quiz_description
+                else:
+                    db.session.add(Quiz(
+                        title=quiz_title or f"Quiz for {title}",
+                        description=quiz_description,
+                        lesson_id=lesson.id
+                    ))
+                    quiz_was_created = True
+            else:
+                if lesson.quiz:
+                    # Clean up dependent rows first to satisfy FKs
+                    for q in list(lesson.quiz.questions):
+                        QuizAnswer.query.filter_by(question_id=q.id).delete()
+                    QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).delete()
+                    db.session.delete(lesson.quiz)
+
+            # -------------------- Assignment --------------------
+            if has_assignment:
+                if not getattr(lesson, 'assignment', None):
+                    db.session.add(Assignment(
+                        lesson_id=lesson.id,
+                        description=assignment_description or '',
+                        allow_file=assignment_allow_file
+                    ))
+                else:
+                    lesson.assignment.description = assignment_description or ''
+                    lesson.assignment.allow_file = assignment_allow_file
+            else:
+                if getattr(lesson, 'assignment', None):
+                    db.session.delete(lesson.assignment)
+
+            db.session.commit()
+
+            # Recompute affected course credits if you use course<->lesson mapping
+            affected_course_ids = [
+                cid for (cid,) in db.session.query(CourseLesson.course_id)
+                    .filter_by(lesson_id=lesson.id).all()
+            ]
+            for cid in set(affected_course_ids):
+                recompute_course_credits(cid)
+
+            if has_quiz and quiz_was_created:
+                flash('Lesson updated successfully! Now you can add quiz questions.', 'info')
+                return redirect(url_for('manage_quiz', lesson_id=lesson.id))
+
+            flash('Lesson updated successfully! Waiting for administrator approval.', 'info')
+            return redirect(url_for('my_lessons'))
+
+        # -------------------- GET: prefill form ----------------
+        lesson_deadline_display = None
+        if lesson.deadline:
+            kl_tz = pytz.timezone('Asia/Kuala_Lumpur')
+            lesson_deadline_display = lesson.deadline.astimezone(kl_tz).strftime('%Y-%m-%dT%H:%M')
+
+        return render_template(
+            'instructor/create_lesson_standalone.html',
+            lesson=lesson,
+            lesson_deadline_display=lesson_deadline_display,
+            # Prefill toggles from existing data
+            has_text=bool(lesson.content),
+            has_video=bool(lesson.video_url),
+            has_file=bool(lesson.file_path),
+            has_quiz=bool(lesson.quiz),
+            has_assignment=bool(getattr(lesson, 'assignment', None)),
+            assignment_description=getattr(getattr(lesson, 'assignment', None), 'description', ''),
+            assignment_allow_file=getattr(getattr(lesson, 'assignment', None), 'allow_file', False),
+        )
+
+    @app.route('/instructor/lessons/<int:lesson_id>/delete', methods=['POST'])
+    @login_required
+    def delete_lesson_standalone(lesson_id):
+        """
+        Delete a lesson
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        lesson = Lesson.query.get_or_404(lesson_id)
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Delete all related data
+        if lesson.quiz:
+            QuizAnswer.query.filter(QuizAnswer.submission_id.in_(
+                db.session.query(QuizSubmission.id).filter_by(quiz_id=lesson.quiz.id)
+            )).delete(synchronize_session=False)
+            
+            QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).delete(synchronize_session=False)
+            
+            QuizOption.query.filter(QuizOption.question_id.in_(
+                db.session.query(QuizQuestion.id).filter_by(quiz_id=lesson.quiz.id)
+            )).delete(synchronize_session=False)
+            
+            QuizQuestion.query.filter_by(quiz_id=lesson.quiz.id).delete(synchronize_session=False)
+            
+            db.session.delete(lesson.quiz)
+        
+        # Delete assignment submissions
+        if lesson.assignment:
+            AssignmentSubmission.query.filter_by(assignment_id=lesson.assignment.id).delete(synchronize_session=False)
+        
+        affected_course_ids = [
+            cid for (cid,) in db.session.query(CourseLesson.course_id)
+                .filter_by(lesson_id=lesson_id).all()
+        ]
+
+        # Remove lesson from all courses
+        CourseLesson.query.filter_by(lesson_id=lesson_id).delete()
+        
+        db.session.delete(lesson)
+        db.session.commit()
+
+        for cid in set(affected_course_ids):
+            recompute_course_credits(cid)
+        
+        flash('Lesson deleted successfully!', 'success')
+        return redirect(url_for('my_lessons'))
+
+    # =====================================================================
+    # SUBMISSIONS VIEWING ROUTES (Unified View)
+    # =====================================================================
+    
+    @app.route('/instructor/lessons/<int:lesson_id>/submissions')
+    @login_required
+    def instructor_view_all_submissions(lesson_id):
+        """
+        View all quiz and assignment submissions for a lesson in one unified page (view_submissions.html)
+        Shows all submissions from all students with grade buttons
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        lesson = Lesson.query.get_or_404(lesson_id)
+        
+        # Check if current user is the instructor of this lesson
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Load quiz submissions
+        quiz_submissions = []
+        if lesson.quiz:
+            quiz_submissions = (
+                db.session.query(QuizSubmission, User)
+                .join(User, QuizSubmission.student_id == User.id)
+                .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+                .order_by(QuizSubmission.submitted_at.desc())
+                .all()
+            )
+        
+        # Load assignment submissions
+        assignment_submissions = []
+        if lesson.assignment:
+            assignment_submissions = (
+                db.session.query(AssignmentSubmission, User)
+                .join(User, AssignmentSubmission.student_id == User.id)
+                .filter(AssignmentSubmission.assignment_id == lesson.assignment.id)
+                .order_by(AssignmentSubmission.submitted_at.desc())
+                .all()
+            )
+        
+        return render_template(
+            'instructor/view_submissions.html',
+            lesson=lesson,
+            quiz_submissions=quiz_submissions,
+            assignment_submissions=assignment_submissions,
+            now=datetime.now()
+        )
+
+    # =====================================================================
+    # QUIZ GRADING ROUTES
+    # =====================================================================
+    
+    @app.route('/instructor/quiz-submission/<int:submission_id>')
+    @login_required
+    def instructor_view_quiz_submission(submission_id):
+        """
+        View and grade a quiz submission (view_quiz_submission.html / grade_quiz.html)
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        submission = QuizSubmission.query.get_or_404(submission_id)
+        
+        # Check if current user is the instructor of this lesson
+        if submission.lesson.instructor_id != current_user.id:
+            flash('You do not have permission to view this submission.', 'danger')
+            return redirect(url_for('home'))
+        
+        lesson = submission.lesson
+        
+        return render_template(
+            'instructor/view_quiz_submission.html',
+            submission=submission,
+            lesson=lesson,
+            now=datetime.now()
+        )
+
+    @app.route('/instructor/grade-quiz/<int:submission_id>', methods=['GET', 'POST'])
+    @login_required
+    def grade_quiz_submission(submission_id):
+        """
+        Grade a quiz submission (uses existing template)
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        submission = QuizSubmission.query.get_or_404(submission_id)
+        lesson = submission.lesson
+        
+        # Check if current user is the instructor of this lesson
+        if lesson.instructor_id != current_user.id:
+            flash('You do not have permission to view this submission.', 'danger')
+            return redirect(url_for('home'))
+        
+        if request.method == 'POST':
+            try:
+                # Get form data
+                total_points = float(request.form.get('total_points', 0))
+                max_points = float(request.form.get('max_points', 100))
+                feedback = request.form.get('feedback', '').strip()
+                
+                # Validate points
+                if max_points <= 0:
+                    flash('Maximum points must be greater than 0.', 'danger')
+                    return redirect(url_for('grade_quiz_submission', submission_id=submission_id))
+                
+                if total_points < 0:
+                    flash('Points earned cannot be negative.', 'danger')
+                    return redirect(url_for('grade_quiz_submission', submission_id=submission_id))
+                
+                # Calculate percentage and pass/fail
+                percent = (total_points / max_points * 100) if max_points > 0 else 0
+                passed = percent >= 50
+                
+                # Check if grade already exists
+                grade = Grade.query.filter_by(quiz_submission_id=submission.id).first()
+                
+                if grade:
+                    # Update existing grade
+                    grade.total_points = total_points
+                    grade.max_points = max_points
+                    grade.percent = percent
+                    grade.passed = passed
+                    grade.feedback = feedback
+                    grade.graded_by = current_user.id
+                    grade.graded_at = datetime.now()
+                    flash('Grade updated successfully!', 'success')
+                else:
+                    # Create new grade
+                    grade = Grade(
+                        quiz_submission_id=submission.id,
+                        total_points=total_points,
+                        max_points=max_points,
+                        percent=percent,
+                        passed=passed,
+                        feedback=feedback,
+                        graded_by=current_user.id,
+                        graded_at=datetime.now()
+                    )
+                    db.session.add(grade)
+                    flash('Quiz graded successfully!', 'success')
+                
+                db.session.commit()
+                return redirect(url_for('instructor_view_all_submissions', lesson_id=lesson.id))
+                
+            except ValueError:
+                flash('Invalid grade values. Please enter valid numbers.', 'danger')
+            except Exception as e:
+                db.session.rollback()
+                flash(f'Error grading quiz: {str(e)}', 'danger')
+        
+        return render_template(
+            'instructor/grade_quiz_submission.html',
+            submission=submission,
+            lesson=lesson,
+            now=datetime.now()
+        )
+
+    # =====================================================================
+    # ASSIGNMENT GRADING ROUTES
+    # =====================================================================
+    
+    @app.route('/instructor/assignment-submission/<int:submission_id>')
+    @login_required
+    def instructor_view_assignment_submission(submission_id):
+        """
+        View and grade an assignment submission (view_assignment_submission.html / grade_assignment.html)
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        submission = AssignmentSubmission.query.get_or_404(submission_id)
+        
+        # Check if current user is the instructor of this lesson
+        if submission.assignment.lesson.instructor_id != current_user.id:
+            flash('You do not have permission to view this submission.', 'danger')
+            return redirect(url_for('home'))
+        
+        lesson = submission.assignment.lesson
+        
+        # Get the course (for breadcrumb navigation)
+        course_lesson = CourseLesson.query.filter_by(lesson_id=lesson.id).first()
+        course = Course.query.get(course_lesson.course_id) if course_lesson else None     
+
+        return render_template(
+            'instructor/view_assignment_submission.html',
+            submission=submission,
+            lesson=lesson,
+            course=course,
+            now=datetime.now()
+        )
+
+    @app.route('/instructor/grade-assignment/<int:submission_id>', methods=['GET', 'POST'])
+    @login_required
+    def grade_assignment_submission(submission_id):
+        """
+        Grade an assignment submission (uses existing template)
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        submission = AssignmentSubmission.query.get_or_404(submission_id)
+        lesson = submission.assignment.lesson
+        
+        # Check if current user is the instructor of this lesson
+        if lesson.instructor_id != current_user.id:
+            flash('You do not have permission to view this submission.', 'danger')
+            return redirect(url_for('home'))
+        
+        if request.method == 'POST':
+            try:
+                # Get form data
+                total_points = float(request.form.get('total_points', 0))
+                max_points = float(request.form.get('max_points', 100))
+                feedback = request.form.get('feedback', '').strip()
+                
+                # Validate points
+                if max_points <= 0:
+                    flash('Maximum points must be greater than 0.', 'danger')
+                    return redirect(url_for('grade_assignment_submission', submission_id=submission_id))
+                
+                if total_points < 0:
+                    flash('Points earned cannot be negative.', 'danger')
+                    return redirect(url_for('grade_assignment_submission', submission_id=submission_id))
+                
+                # Calculate percentage and pass/fail
+                percent = (total_points / max_points * 100) if max_points > 0 else 0
+                passed = percent >= 50
+                
+                # Check if grade already exists
+                grade = Grade.query.filter_by(assignment_submission_id=submission.id).first()
+                
+                if grade:
+                    # Update existing grade
+                    grade.total_points = total_points
+                    grade.max_points = max_points
+                    grade.percent = percent
+                    grade.passed = passed
+                    grade.feedback = feedback
+                    grade.graded_by = current_user.id
+                    grade.graded_at = datetime.now()
+                    flash('Grade updated successfully!', 'success')
+                else:
+                    # Create new grade
+                    grade = Grade(
+                        assignment_submission_id=submission.id,
+                        total_points=total_points,
+                        max_points=max_points,
+                        percent=percent,
+                        passed=passed,
+                        feedback=feedback,
+                        graded_by=current_user.id,
+                        graded_at=datetime.now()
+                    )
+                    db.session.add(grade)
+                    flash('Assignment graded successfully!', 'success')
+                
+                db.session.commit()
+                return redirect(url_for('instructor_view_all_submissions', lesson_id=lesson.id))
+                
+            except ValueError:
+                flash('Invalid grade values. Please enter valid numbers.', 'danger')
+            except Exception as e:
+                db.session.rollback()
+                flash(f'Error grading assignment: {str(e)}', 'danger')
+        
+        # Get the course (for breadcrumb navigation)
+        course_lesson = CourseLesson.query.filter_by(lesson_id=lesson.id).first()
+        course = Course.query.get(course_lesson.course_id) if course_lesson else None
+        
+        return render_template(
+            'instructor/grade_assignment_submission.html',
+            submission=submission,
+            lesson=lesson,
+            course=course,
+            now=datetime.now()
+        )
+
+    # =====================================================================
+    # QUIZ MANAGEMENT ROUTES
+    # =====================================================================
+    
     @app.route('/instructor/lessons/<int:lesson_id>/quiz/preview')
     @login_required
     def preview_quiz(lesson_id):
@@ -364,7 +1382,7 @@ def register_routes(app):
     @login_required
     def manage_quiz(lesson_id):
         """
-        Manange the quiz
+        Manage the quiz
         """
         # Find out the lesson which the quiz belongs to
         lesson = Lesson.query.get_or_404(lesson_id)
@@ -410,7 +1428,7 @@ def register_routes(app):
             option_texts = request.form.getlist('option_text[]')
             correct_options = request.form.getlist('correct_option[]')
             
-            # Vertify data
+            # Verify data
             if not question_text or not option_texts:
                 flash('Question text and options are required.', 'danger')
                 return render_template('instructor/quiz_question_form.html', lesson=lesson)
@@ -515,595 +1533,174 @@ def register_routes(app):
         flash('Question deleted successfully! Lesson status reset to pending for administrator approval.', 'success')
         return redirect(url_for('manage_quiz', lesson_id=lesson.id))
 
-    @app.route('/instructor/lessons/<int:lesson_id>')
+    @app.route('/instructor/lessons/<int:lesson_id>/grades')
     @login_required
-    def view_lesson(lesson_id):
+    def instructor_lesson_grades(lesson_id):
         """
-        View the details of the lesson
+        Show per-student quiz grades for this lesson.
         """
-        # Find out the lesson
-        lesson = Lesson.query.get_or_404(lesson_id)
-        
-        # Check if the lesson belongs to the current instructor
-        if lesson.instructor_id != current_user.id or current_user.role != 'instructor':
-            flash('Access denied.', 'danger')
-            return redirect(url_for('home'))
-        
-        return render_template('instructor/view_lesson.html', lesson=lesson, now=datetime.now())
-
-    @app.route('/instructor/lessons')
-    @login_required
-    def my_lessons():
-        """
-        Display all lessons created by the instructor
-        """
-        # Only approved instructor can visit
+        # Gate: instructor & ownership
         if current_user.role != 'instructor' or current_user.status != 'approved':
             flash('Access denied. Approved instructors only.', 'danger')
             return redirect(url_for('home'))
-        
-        # Display all lessons created by the instructor
-        lessons = Lesson.query.filter_by(instructor_id=current_user.id).order_by(Lesson.created_at.desc()).all()
-        
-        return render_template('instructor/my_lessons.html', lessons=lessons)
 
-    @app.route('/instructor/lessons/create', methods=['GET', 'POST'])
-    @login_required
-    def create_lesson():
-        """
-        Create a new lesson
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
-        if request.method == 'POST':
-            # Get form data
-            title = request.form.get('title')
-            description = request.form.get('description')
-            order = request.form.get('order', 0)
-            deadline_str = request.form.get('deadline')
-            has_text = request.form.get('has_text') == 'on'
-            has_video = request.form.get('has_video') == 'on'
-            has_file = request.form.get('has_file') == 'on'
-            has_quiz = request.form.get('has_quiz') == 'on'
-            content = request.form.get('content', '').strip() if has_text else None
-            video_url = request.form.get('video_url', '').strip() if has_video else None
-            quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
-            quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
-            
-            # Verify data
-            errors = False
-            if not title:
-                flash('Lesson title is required.', 'danger')
-                errors = True
-            
-            if not description:
-                flash('Lesson description is required.', 'danger')
-                errors = True
-            
-            if not (has_text or has_video or has_file or has_quiz):
-                flash('Please select at least one content type for the lesson.', 'danger')
-                errors = True
-            
-            # Validate content fields if selected
-            if has_text and not content:
-                flash('Text content is required when text content is selected.', 'danger')
-                errors = True
-            
-            if has_video and not video_url:
-                flash('Video URL is required when video content is selected.', 'danger')
-                errors = True
-            
-            if has_quiz and not quiz_title:
-                flash('Quiz title is required when quiz is selected.', 'danger')
-                errors = True
-            
-            if has_quiz and not quiz_description:
-                flash('Quiz description is required when quiz is selected.', 'danger')
-                errors = True
-
-            credits_raw = request.form.get('credits')
-            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
-            if credits is None:
-                flash('Credits must be an integer between 1 and 6.', 'danger')
-                errors = True
-
-            # Handle file uploading
-            file_path = None
-            if has_file:
-                # Check if file was uploaded
-                if 'file' not in request.files:
-                    flash('File is required when file content is selected.', 'danger')
-                    errors = True
-                else:
-                    file = request.files['file']
-                    if not file or not file.filename:
-                        flash('File is required when file content is selected.', 'danger')
-                        errors = True
-                    else:
-                        file_path = save_uploaded_file(file)
-                        if not file_path:
-                            flash('Invalid file type. Allowed types: PDF, DOC, PPT, images.', 'danger')
-                            errors = True
-            
-            if errors:
-                # Preserve form data when validation fails
-                form_data = {
-                    'title': title,
-                    'description': description,
-                    'order': order,
-                    'deadline': deadline_str,
-                    'has_text': has_text,
-                    'has_video': has_video,
-                    'has_file': has_file,
-                    'has_quiz': has_quiz,
-                    'content': content,
-                    'video_url': video_url,
-                    'quiz_title': quiz_title,
-                    'quiz_description': quiz_description,
-                    'credits' : credits_raw
-                }
-                return render_template('instructor/create_lesson_standalone.html', **form_data)
-            
-            # Create new lesson
-            new_lesson = Lesson(
-                title=title,
-                description=description,
-                content=content,
-                video_url=video_url,
-                file_path=file_path, 
-                order=int(order),
-                deadline=parse_deadline_with_timezone(deadline_str),
-                instructor_id=current_user.id,
-                status='pending',
-                credits=credits
-            )
-            db.session.add(new_lesson)
-            db.session.flush()
-            
-            # Create quiz if needed
-            if has_quiz:
-                quiz = Quiz(title=quiz_title or f"Quiz for {title}", 
-                            description=quiz_description, 
-                            lesson_id=new_lesson.id)
-                db.session.add(quiz)
-            
-            db.session.commit()
-            
-            # If quiz was created, redirect to manage quiz questions
-            if has_quiz and new_lesson.quiz:
-                flash(f'Lesson "{title}" created successfully! Now you can add quiz questions.', 'info')
-                return redirect(url_for('manage_quiz', lesson_id=new_lesson.id))
-            else:
-                flash(f'Lesson "{title}" created successfully! Waiting for administrator approval.', 'info')
-                return redirect(url_for('my_lessons'))
-        
-        return render_template('instructor/create_lesson_standalone.html')
-
-    @app.route('/instructor/lessons/<int:lesson_id>/edit', methods=['GET', 'POST'])
-    @login_required
-    def edit_lesson(lesson_id):
-        """
-        Edit a lesson
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
         lesson = Lesson.query.get_or_404(lesson_id)
         if lesson.instructor_id != current_user.id:
             flash('Access denied.', 'danger')
             return redirect(url_for('home'))
-        
-        if request.method == 'POST':
-            # Get form data
-            title = request.form.get('title')
-            description = request.form.get('description')
-            order = request.form.get('order', 0)
-            deadline_str = request.form.get('deadline')
-            has_text = request.form.get('has_text') == 'on'
-            has_video = request.form.get('has_video') == 'on'
-            has_file = request.form.get('has_file') == 'on'
-            has_quiz = request.form.get('has_quiz') == 'on'
-            content = request.form.get('content', '').strip() if has_text else None
-            video_url = request.form.get('video_url', '').strip() if has_video else None
-            quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
-            quiz_description = request.form.get('quiz_description', '').strip() if has_quiz else None
-            
-            # Verify data
-            errors = False
-            if not title:
-                flash('Lesson title is required.', 'danger')
-                errors = True
-            
-            if not description:
-                flash('Lesson description is required.', 'danger')
-                errors = True
-            
-            if not (has_text or has_video or has_file or has_quiz):
-                flash('Please select at least one content type for the lesson.', 'danger')
-                errors = True
-            
-            # Validate content fields if selected
-            if has_text and not content:
-                flash('Text content is required when text content is selected.', 'danger')
-                errors = True
-            
-            if has_video and not video_url:
-                flash('Video URL is required when video content is selected.', 'danger')
-                errors = True
-            
-            if has_quiz and not quiz_title:
-                flash('Quiz title is required when quiz is selected.', 'danger')
-                errors = True
-            
-            if has_quiz and not quiz_description:
-                flash('Quiz description is required when quiz is selected.', 'danger')
-                errors = True
-            
-            credits_raw = request.form.get('credits')
-            credits = _parse_credits(credits_raw, min_value=1, max_value=6)
-            if credits is None:
-                flash('Credits must be an integer between 1 and 6.', 'danger')
-                errors = True
 
-            # Debug information
-            print(f"Debug - has_text: {has_text}, has_video: {has_video}, has_file: {has_file}, has_quiz: {has_quiz}")
-            print(f"Debug - content: '{content}', video_url: '{video_url}', quiz_title: '{quiz_title}'")
-            print(f"Debug - content length: {len(content) if content else 0}")
-            print(f"Debug - errors: {errors}")
-            
-            # Handle file uploading
-            file_path = lesson.file_path  # Keep existing file path
-            if has_file:
-                # Check if file was uploaded
-                if 'file' not in request.files:
-                    flash('File is required when file content is selected.', 'danger')
-                    errors = True
-                else:
-                    file = request.files['file']
-                    if not file or not file.filename:
-                        # If no new file uploaded but file content is selected, check if there's existing file
-                        if not lesson.file_path:
-                            flash('File is required when file content is selected.', 'danger')
-                            errors = True
-                    else:
-                        file_path = save_uploaded_file(file)
-                        if not file_path:
-                            flash('Invalid file type. Allowed types: PDF, DOC, PPT, images.', 'danger')
-                            errors = True
-            
-            if errors:
-                # Preserve form data when validation fails
-                form_data = {
-                    'title': title,
-                    'description': description,
-                    'order': order,
-                    'deadline': deadline_str,
-                    'has_text': has_text,
-                    'has_video': has_video,
-                    'has_file': has_file,
-                    'has_quiz': has_quiz,
-                    'content': content,
-                    'video_url': video_url,
-                    'quiz_title': quiz_title,
-                    'quiz_description': quiz_description,
-                    'credits' : credits_raw
-                }
-                return render_template('instructor/create_lesson_standalone.html', lesson=lesson, **form_data)
-            
-            # Update lesson
-            lesson.title = title
-            lesson.description = description
-            lesson.order = int(order)
-            lesson.deadline = parse_deadline_with_timezone(deadline_str)
-            lesson.status = 'pending'  # Reset to pending after edit
-            lesson.credits = credits
-            
-            # Update content fields
-            if has_text:
-                lesson.content = content
-            else:
-                lesson.content = None
-                
-            if has_video:
-                lesson.video_url = video_url
-            else:
-                lesson.video_url = None
-                
-            if has_file:
-                if file_path:
-                    lesson.file_path = file_path
-                # If has_file is True but no new file uploaded, keep existing file
-            else:
-                lesson.file_path = None
-            
-            # Note: Since lessons are now independent entities, updating a lesson
-            # automatically affects all courses that contain this lesson
-            
-            # Handle quiz
-            quiz_was_created = False
-            if has_quiz:
-                if lesson.quiz:
-                    lesson.quiz.title = quiz_title or f"Quiz for {title}"
-                    lesson.quiz.description = quiz_description
-                else:
-                    quiz = Quiz(title=quiz_title or f"Quiz for {title}", 
-                                description=quiz_description, 
-                                lesson_id=lesson.id)
-                    db.session.add(quiz)
-                    quiz_was_created = True
-            elif lesson.quiz:
-                # Delete related records in correct order to avoid foreign key constraints
-                # 1. Delete quiz answers first (they reference both submissions and questions)
-                quiz_questions = lesson.quiz.questions
-                for question in quiz_questions:
-                    QuizAnswer.query.filter_by(question_id=question.id).delete()
-                
-                # 2. Delete quiz submissions
-                QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).delete()
-                
-                # 3. Delete the quiz (this will cascade delete questions and options)
-                db.session.delete(lesson.quiz)
-            
-            db.session.commit()
+        # If no quiz, nothing to grade
+        if not lesson.quiz:
+            flash('This lesson has no quiz to grade.', 'warning')
+            return redirect(url_for('instructor_view_lesson', lesson_id=lesson.id))
 
-            affected_course_ids = [
-                cid for (cid,) in db.session.query(CourseLesson.course_id)
-                    .filter_by(lesson_id=lesson.id).all()
-            ]
-            for cid in set(affected_course_ids):
-                recompute_course_credits(cid)  # NEW
-            
-            # If quiz was newly created, redirect to manage quiz questions
-            if has_quiz and quiz_was_created:
-                flash('Lesson updated successfully! Now you can add quiz questions.', 'info')
-                return redirect(url_for('manage_quiz', lesson_id=lesson.id))
-            else:
-                flash('Lesson updated successfully! Waiting for administrator approval.', 'info')
-                return redirect(url_for('my_lessons'))
-        
-        # Convert UTC deadline to KL time for display in form
-        lesson_deadline_display = None
-        if lesson and lesson.deadline:
-            kl_tz = pytz.timezone('Asia/Kuala_Lumpur')
-            lesson_deadline_display = lesson.deadline.astimezone(kl_tz).strftime('%Y-%m-%dT%H:%M')
-        
-        return render_template('instructor/create_lesson_standalone.html', 
-                             lesson=lesson, 
-                             lesson_deadline_display=lesson_deadline_display)
+        # Pull submissions joined with student
+        submissions = (
+            db.session.query(QuizSubmission, User)
+            .join(User, QuizSubmission.student_id == User.id)
+            .filter(QuizSubmission.quiz_id == lesson.quiz.id)
+            .order_by(QuizSubmission.submitted_at.desc())
+            .all()
+        )
 
-    @app.route('/instructor/lessons/<int:lesson_id>/delete', methods=['POST'])
+        return render_template(
+            'instructor/view_student_grades.html',
+            lesson=lesson,
+            submissions=submissions
+        )
+
+    # =====================================================================
+    # CLASSROOM MANAGEMENT ROUTES
+    # =====================================================================
+    
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students", methods=["GET"])
     @login_required
-    def delete_lesson_standalone(lesson_id):
-        """
-        Delete a lesson
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
+    def list_classroom_students_api(classroom_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        rows = (
+            db.session.query(ClassroomEnrollment, User)
+            .join(User, ClassroomEnrollment.student_id == User.id)
+            .filter(ClassroomEnrollment.classroom_id == classroom_id)
+            .order_by(User.first_name.asc(), User.last_name.asc())
+            .all()
+        )
+        roster = [{
+            "student_id": u.id,
+            "name": f"{u.first_name} {u.last_name}".strip(),
+            "email": u.email,
+            "enrolled_at": e.enrolled_at.isoformat() if e.enrolled_at else None,
+            "role": e.role,
+            "active": bool(e.active),
+        } for e, u in rows]
+        return jsonify({"classroom_id": classroom_id, "students": roster}), 200
+    
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students", methods=["POST"])
+    @login_required
+    def add_classroom_students_api(classroom_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        payload = request.get_json(silent=True) or {}
+        ids = payload.get("student_ids") or []
+        if not ids or not all(isinstance(i, int) for i in ids):
+            return jsonify({"error": "student_ids must be a non-empty list of integers"}), 400
+
+        # Only approved students
+        students = (
+            User.query
+            .filter(User.id.in_(ids), User.role == "student", User.status == "approved")
+            .all()
+        )
+        valid_ids = {s.id for s in students}
+        if not valid_ids:
+            return jsonify({"added": [], "skipped": ids, "reason": "no valid students"}), 200
+
+        # Avoid duplicates
+        existing = {
+            e.student_id
+            for e in ClassroomEnrollment.query.filter(
+                ClassroomEnrollment.classroom_id == classroom_id,
+                ClassroomEnrollment.student_id.in_(list(valid_ids))
+            ).all()
+        }
+
+        added = []
+        for s in students:
+            if s.id in existing:
+                continue
+            db.session.add(ClassroomEnrollment(
+                classroom_id=classroom_id,
+                student_id=s.id,
+                role="student",
+                active=True
+            ))
+            added.append(s.id)
+            _notify_enrollment(s, classroom)
+
+        db.session.commit()
+        skipped = [i for i in ids if i not in added]
+        return jsonify({"added": added, "skipped": skipped}), 200
+
+    @app.route("/instructor/api/classrooms/<int:classroom_id>/students/<int:student_id>", methods=["DELETE"])
+    @login_required
+    def remove_classroom_student_api(classroom_id, student_id):
+        classroom = _owns_classroom(classroom_id)
+        if not classroom:
+            return jsonify({"error": "Forbidden"}), 403
+
+        e = ClassroomEnrollment.query.filter_by(
+            classroom_id=classroom_id, student_id=student_id
+        ).first()
+        if not e:
+            return jsonify({"removed": False}), 200
+
+        db.session.delete(e)
+        db.session.commit()
+        return jsonify({"removed": True}), 200
+    
+    # =====================================================================
+    # RUBRIC MANAGEMENT ROUTES
+    # =====================================================================
+    
+    @app.route("/instructor/lessons/<int:lesson_id>/rubric", methods=["GET", "POST"])
+    @login_required
+    def instructor_edit_rubric(lesson_id):
+        # Only instructors allowed
+        if current_user.role != "instructor":
+            abort(403)
         
         lesson = Lesson.query.get_or_404(lesson_id)
+
+        # Check instructor owns this lesson
         if lesson.instructor_id != current_user.id:
-            flash('Access denied.', 'danger')
-            return redirect(url_for('home'))
-        
-        # Delete all related data
-        if lesson.quiz:
-            QuizAnswer.query.filter(QuizAnswer.submission_id.in_(
-                db.session.query(QuizSubmission.id).filter_by(quiz_id=lesson.quiz.id)
-            )).delete(synchronize_session=False)
-            
-            QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).delete(synchronize_session=False)
-            
-            QuizOption.query.filter(QuizOption.question_id.in_(
-                db.session.query(QuizQuestion.id).filter_by(quiz_id=lesson.quiz.id)
-            )).delete(synchronize_session=False)
-            
-            QuizQuestion.query.filter_by(quiz_id=lesson.quiz.id).delete(synchronize_session=False)
-            
-            db.session.delete(lesson.quiz)
-        
-        affected_course_ids = [
-            cid for (cid,) in db.session.query(CourseLesson.course_id)
-                .filter_by(lesson_id=lesson_id).all()
-        ]
+            abort(403)
 
-        # Remove lesson from all courses
-        CourseLesson.query.filter_by(lesson_id=lesson_id).delete()
-        
-        db.session.delete(lesson)
-        db.session.commit()
+        # Handle POST: create/update rubric
+        if request.method == "POST":
+            title = request.form.get("title", "Essay Rubric")
+            pass_percent = float(request.form.get("pass_percent", 60.0))
 
-        for cid in set(affected_course_ids):
-            recompute_course_credits(cid)
-        
-        flash('Lesson deleted successfully!', 'success')
-        return redirect(url_for('my_lessons'))
+            # Delete old rubric if exists (for simplicity)
+            existing = Rubric.query.filter_by(lesson_id=lesson.id).first()
+            if existing:
+                db.session.delete(existing)
+                db.session.commit()
 
-    @app.route('/instructor/courses/<int:course_id>/edit', methods=['GET', 'POST'])
-    @login_required
-    def edit_course(course_id):
-        """
-        Edit a draft course
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
-        # Check the course to ensure it belongs to the current instructor and is draft
-        course = Course.query.filter(
-            Course.id == course_id,
-            Course.instructor_id == current_user.id,
-            Course.status == 'draft'
-        ).first_or_404()
-        
-        if request.method == 'POST':
-            # Obtain form data
-            title = request.form.get('title')
-            description = request.form.get('description')
-            
-            # Verify data
-            errors = False
-            if not title:
-                flash('Course title is required.', 'danger')
-                errors = True
-            
-            # If any errors, return to edit course page
-            if errors:
-                return render_template('instructor/edit_course.html', course=course)
-            
-            # Update course (keep existing credits value)
-            course.title = title
-            course.description = description
+            rubric = Rubric(lesson_id=lesson.id, title=title, pass_percent=pass_percent)
+            db.session.add_all([
+                rubric,
+                RubricCriterion(rubric=rubric, description="Thesis clarity", max_points=10, order=1),
+                RubricCriterion(rubric=rubric, description="Evidence & analysis", max_points=15, order=2),
+                RubricCriterion(rubric=rubric, description="Structure & style", max_points=10, order=3),
+            ])
             db.session.commit()
-            
-            flash(f'Course "{title}" updated successfully!', 'success')
-            return redirect(url_for('my_courses'))
-        
-        return render_template('instructor/edit_course.html', course=course)
+            flash("Rubric created successfully.", "success")
+            return redirect(url_for("instructor_edit_rubric", lesson_id=lesson.id))
 
-    @app.route('/instructor/courses/<int:course_id>/delete', methods=['POST'])
-    @login_required
-    def delete_course(course_id):
-        """
-        Delete a draft or pending course
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
-        # Check the course to ensure it belongs to the current instructor and is draft or pending
-        course = Course.query.filter(
-            Course.id == course_id,
-            Course.instructor_id == current_user.id,
-            Course.status.in_(['draft', 'pending'])
-        ).first_or_404()
-        
-        # Delete all related data
-        CourseLesson.query.filter_by(course_id=course_id).delete()
-        CourseEnrollment.query.filter_by(course_id=course_id).delete()
-        
-        db.session.delete(course)
-        db.session.commit()
-        
-        flash(f'Course "{course.title}" deleted successfully!', 'success')
-        return redirect(url_for('my_courses'))
-
-    @app.route('/instructor/courses/<int:course_id>/publish', methods=['POST'])
-    @login_required
-    def publish_course(course_id):
-        """
-        Publish a draft course (requires admin approval)
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
-        # Check the course to ensure it belongs to the current instructor and is draft
-        course = Course.query.filter(
-            Course.id == course_id,
-            Course.instructor_id == current_user.id,
-            Course.status == 'draft'
-        ).first_or_404()
-        
-        # Check if course has any lessons with pending or rejected status
-        course_lessons = db.session.query(Lesson).join(CourseLesson).filter(
-            CourseLesson.course_id == course_id
-        ).all()
-        
-        for lesson in course_lessons:
-            if lesson.status in ['pending', 'rejected']:
-                flash(f'Cannot publish course. Lesson "{lesson.title}" is {lesson.status}. Please ensure all lessons are approved before publishing.', 'danger')
-                return redirect(url_for('my_courses'))
-        
-        # Change status to pending for admin approval
-        course.status = 'pending'
-        db.session.commit()
-        
-        flash(f'Course "{course.title}" submitted for publication. Waiting for administrator approval.', 'info')
-        return redirect(url_for('my_courses'))
-
-    @app.route('/instructor/courses/<int:course_id>/archive', methods=['POST'])
-    @login_required
-    def archive_course(course_id):
-        """
-        Archive a published course
-        """
-        # Only approved instructor can visit
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-        
-        # Check the course to ensure it belongs to the current instructor and is approved
-        course = Course.query.filter(
-            Course.id == course_id,
-            Course.instructor_id == current_user.id,
-            Course.status == 'approved'
-        ).first_or_404()
-        
-        # Archive the course
-        course.status = 'archived'
-        course.archived_at = datetime.utcnow()
-        db.session.commit()
-        
-        flash(f'Course "{course.title}" archived successfully!', 'success')
-        return redirect(url_for('my_courses'))
-    
-    
-    @app.route('/instructor/courses/<int:course_id>/grade/<int:student_id>', methods=['POST'])
-    @login_required
-    def set_course_grade(course_id, student_id):
-        # gate
-        if current_user.role != 'instructor' or current_user.status != 'approved':
-            flash('Access denied. Approved instructors only.', 'danger')
-            return redirect(url_for('home'))
-
-        course = Course.query.filter_by(id=course_id, instructor_id=current_user.id).first_or_404()
-
-        enr = CourseEnrollment.query.filter_by(course_id=course.id, student_id=student_id).first_or_404()
-
-        grade = _parse_grade(request.form.get('grade'))
-        if grade is None:
-            # Support JSON clients too
-            j = request.get_json(silent=True) or {}
-            grade = _parse_grade(j.get('grade'))
-
-        if grade is None:
-            # HTML fallback
-            if request.content_type and 'json' in request.content_type:
-                return jsonify({'ok': False, 'error': 'Grade must be an integer 0–100.'}), 400
-            flash('Grade must be an integer between 0 and 100.', 'danger')
-            return redirect(url_for('manage_students', course_id=course.id))
-
-        enr.grade = grade
-        db.session.commit()
-
-        # JSON for AJAX; redirect for normal form
-        if request.content_type and 'json' in request.content_type:
-            return jsonify({'ok': True, 'grade': grade})
-        flash('Grade updated.', 'success')
-        return redirect(url_for('manage_students', course_id=course.id))
-    
-
-    def check_lesson_status_for_publish(course_id):
-        """
-        Helper function to check if all lessons in a course are approved
-        """
-        course_lessons = db.session.query(Lesson).join(CourseLesson).filter(
-            CourseLesson.course_id == course_id
-        ).all()
-        
-        for lesson in course_lessons:
-            if lesson.status in ['pending', 'rejected']:
-                return False, lesson
-        return True, None
-    
-    
+        # Handle GET: show rubric (if exists)
+        rubric = Rubric.query.filter_by(lesson_id=lesson.id).first()
+        return render_template("instructor/edit_rubric.html", lesson=lesson, rubric=rubric)

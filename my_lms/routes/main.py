@@ -22,6 +22,7 @@ from models import (
     CourseEnrollment,
     CourseLesson,
     QuizSubmission,
+    Notification,
 )
 
 def register_routes(app):
@@ -190,3 +191,66 @@ def register_routes(app):
             current_app.logger.exception("Download error")
             flash(f"Error downloading file: {str(e)}", "danger")
             return redirect(request.referrer or url_for("home"))
+    
+    # --------------------------
+    # Notifications
+    # --------------------------
+    @app.route("/notifications")
+    @login_required
+    def view_notifications():
+        """View all notifications for the current user"""
+        notifications = (
+            Notification.query
+            .filter_by(user_id=current_user.id)
+            .order_by(Notification.created_at.desc())
+            .all()
+        )
+        
+        # Count unread notifications
+        unread_count = sum(1 for n in notifications if not n.is_read)
+        
+        return render_template(
+            "notifications.html",
+            notifications=notifications,
+            unread_count=unread_count
+        )
+    
+    @app.route("/notifications/<int:notification_id>/mark-read", methods=["POST"])
+    @login_required
+    def mark_notification_read(notification_id):
+        """Mark a notification as read"""
+        notification = Notification.query.get_or_404(notification_id)
+        
+        # Ensure the notification belongs to the current user
+        if notification.user_id != current_user.id:
+            flash("Access denied.", "danger")
+            return redirect(url_for("view_notifications"))
+        
+        notification.is_read = True
+        db.session.commit()
+        
+        flash("Notification marked as read.", "success")
+        return redirect(url_for("view_notifications"))
+    
+    @app.route("/notifications/mark-all-read", methods=["POST"])
+    @login_required
+    def mark_all_notifications_read():
+        """Mark all notifications as read for the current user"""
+        Notification.query.filter_by(
+            user_id=current_user.id,
+            is_read=False
+        ).update({"is_read": True})
+        db.session.commit()
+        
+        flash("All notifications marked as read.", "success")
+        return redirect(url_for("view_notifications"))
+    
+    @app.route("/api/notifications/unread-count")
+    @login_required
+    def get_unread_notification_count():
+        """Get unread notification count (for AJAX)"""
+        count = Notification.query.filter_by(
+            user_id=current_user.id,
+            is_read=False
+        ).count()
+        return jsonify({"count": count})

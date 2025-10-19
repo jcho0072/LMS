@@ -5,7 +5,7 @@ import pytz
 from flask_login import login_required, current_user
 from models import (
     db, User, Classroom, Course, CourseLesson, Lesson,
-    ClassroomLesson, ClassroomEnrollment
+    ClassroomLesson, ClassroomEnrollment, Notification
 )
 
 KL = pytz.timezone("Asia/Kuala_Lumpur")
@@ -18,6 +18,21 @@ def parse_date(s: str) -> date:
         return date.fromisoformat(s)
     except Exception:
         abort(400, description="start_date must be YYYY-MM-DD")
+
+
+def create_classroom_enrollment_notification(student_id: int, classroom: Classroom, course: Course):
+    """Create a notification when a student is enrolled in a classroom"""
+    notification = Notification(
+        user_id=student_id,
+        title="Enrolled in Classroom",
+        message=f"You have been enrolled in the classroom '{classroom.name}' for the course '{course.title}'.",
+        notification_type="classroom_enrollment",
+        is_read=False,
+        related_classroom_id=classroom.id,
+        related_course_id=course.id
+    )
+    db.session.add(notification)
+    return notification
 
 
 def register_routes(app):
@@ -101,6 +116,8 @@ def register_routes(app):
                 }
                 for sid in valid_ids - existing:
                     db.session.add(ClassroomEnrollment(classroom_id=c.id, student_id=sid))
+                    # Create notification for enrolled student
+                    create_classroom_enrollment_notification(sid, c, course)
 
             db.session.commit()
             flash(f'Classroom "{c.name}" created.', "success")
@@ -113,15 +130,60 @@ def register_routes(app):
             .order_by(Course.title.asc())
             .all()
         )
+        
+        # Note: In the form, students will be filtered by selected course via JavaScript
+        # or we can show all approved students here and filter on selection
         students = (
             User.query
             .filter(User.role == "student", User.status == "approved")
-            .order_by(User.id.asc())
+            .order_by(User.first_name.asc(), User.last_name.asc())
             .with_entities(User.id, User.first_name, User.last_name, User.email)
             .all()
         )
         return render_template("instructor/classroom_create.html",
                                courses=courses, students=students)
+
+    # -----------------------
+    # API: Get students enrolled in a specific course
+    # -----------------------
+    @app.route("/api/courses/<int:course_id>/enrolled-students", methods=["GET"])
+    @login_required
+    def get_enrolled_students(course_id):
+        """Get list of students who have enrolled in a specific course"""
+        if current_user.role != "instructor":
+            return jsonify({"error": "Access denied"}), 403
+        
+        # Verify the course belongs to the instructor
+        course = Course.query.filter_by(id=course_id, instructor_id=current_user.id).first()
+        if not course:
+            return jsonify({"error": "Course not found"}), 404
+        
+        # Get all students enrolled in this course
+        from models import CourseEnrollment
+        enrolled_students = (
+            db.session.query(User)
+            .join(CourseEnrollment, CourseEnrollment.student_id == User.id)
+            .filter(
+                CourseEnrollment.course_id == course_id,
+                User.role == "student",
+                User.status == "approved"
+            )
+            .order_by(User.first_name.asc(), User.last_name.asc())
+            .all()
+        )
+        
+        students_data = [
+            {
+                "id": s.id,
+                "first_name": s.first_name,
+                "last_name": s.last_name,
+                "email": s.email,
+                "full_name": f"{s.first_name} {s.last_name}"
+            }
+            for s in enrolled_students
+        ]
+        
+        return jsonify({"students": students_data})
 
     # -----------------------
     # Instructor: list my classrooms
@@ -404,8 +466,11 @@ def register_routes(app):
                 )
             }
             to_create = list(valid_ids - existing)
+            course = Course.query.get(classroom.course_id)
             for sid in to_create:
                 db.session.add(ClassroomEnrollment(classroom_id=classroom.id, student_id=sid))
+                # Create notification for enrolled student
+                create_classroom_enrollment_notification(sid, classroom, course)
             db.session.commit()
 
             flash(f"Enrolled {len(to_create)} new student(s).", "success")
@@ -425,6 +490,45 @@ def register_routes(app):
             enrollments=enrollments,
             students=students,
         )
+
+    # -----------------------
+    # Remove student from classroom
+    # -----------------------
+    @app.route(
+        "/instructor/classrooms/<int:classroom_id>/remove-student/<int:student_id>",
+        methods=["POST"],
+        endpoint="instructor_remove_student_from_classroom"
+    )
+    @login_required
+    def instructor_remove_student_from_classroom(classroom_id: int, student_id: int):
+        """Remove a student from a classroom"""
+        if current_user.role != "instructor":
+            flash("Access denied. Instructors only.", "danger")
+            return redirect(url_for("home"))
+        
+        classroom = Classroom.query.get_or_404(classroom_id)
+        if classroom.instructor_id != current_user.id:
+            abort(403)
+        
+        # Find the enrollment
+        enrollment = ClassroomEnrollment.query.filter_by(
+            classroom_id=classroom_id,
+            student_id=student_id
+        ).first()
+        
+        if enrollment:
+            student = User.query.get(student_id)
+            student_name = f"{student.first_name} {student.last_name}" if student else f"Student #{student_id}"
+            
+            # Remove the enrollment
+            db.session.delete(enrollment)
+            db.session.commit()
+            
+            flash(f"{student_name} has been removed from the classroom.", "success")
+        else:
+            flash("Student is not enrolled in this classroom.", "warning")
+        
+        return redirect(url_for("instructor_view_classroom", classroom_id=classroom_id))
 
     # -----------------------
     # Delete classroom (button uses this; guarded by ownership)
