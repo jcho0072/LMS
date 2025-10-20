@@ -40,7 +40,7 @@ def register_routes(app):
         if user.role == "admin":
             return redirect(url_for("admin_dashboard") if "admin_dashboard" in app.view_functions else url_for("home"))
         # student (default)
-        return redirect(url_for("student_my_courses") if "student_my_courses" in app.view_functions else url_for("home"))
+        return redirect(url_for("home"))
 
     # ---------- login ----------
     @app.route("/login", methods=["GET", "POST"])
