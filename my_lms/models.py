@@ -257,7 +257,11 @@ class QuizSubmission(db.Model):
     graded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     total_score = db.Column(db.Float, nullable=False, server_default="0")
 
-    student = db.relationship("User", backref=db.backref("quiz_submissions", lazy=True))
+    student = db.relationship(
+        "User",
+        foreign_keys=[student_id],
+        backref=db.backref("quiz_submissions", lazy=True),
+    )
     grader = db.relationship("User", foreign_keys=[graded_by])
     quiz = db.relationship("Quiz", backref=db.backref("submissions", lazy=True))
     lesson = db.relationship("Lesson", backref=db.backref("quiz_submissions", lazy=True))
