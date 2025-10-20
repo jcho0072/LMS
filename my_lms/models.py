@@ -200,9 +200,16 @@ class QuizQuestion(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     question_text = db.Column(db.Text, nullable=False)
     question_type = db.Column(
-        db.Enum("short_answer", "paragraph", name="quiz_question_type"),
+        db.Enum(
+            "short_answer",
+            "paragraph",
+            "multiple_choice",
+            "true_false",
+            name="quiz_question_type",
+        ),
         nullable=False,
-        server_default="short_answer") # updated to free text short answer questions instead of mcq
+        server_default="short_answer",
+    )
 
     order = db.Column(db.Integer, nullable = 0, default=0)
     quiz_id = db.Column(
