@@ -1689,38 +1689,43 @@ def register_routes(app):
         
         if request.method == 'POST':
             # Get form data
-            question_text = request.form.get('question_text')
-            question_type = request.form.get('question_type')
-            order = request.form.get('order', 0)
+            question_text = (request.form.get('question_text') or '').strip()
+            question_type = (request.form.get('question_type') or 'short_answer').strip()
+            order = int(request.form.get('order', 0))
             option_texts = request.form.getlist('option_text[]')
             correct_options = request.form.getlist('correct_option[]')
             
-            # Verify data
-            if not question_text or not option_texts:
-                flash('Question text and options are required.', 'danger')
+            # Only require options for multiple_choice questions
+            if not question_text:
+                flash('Question text is required.', 'danger')
                 return render_template('instructor/quiz_question_form.html', lesson=lesson)
-            
-            # Create a question
+
+            if question_type == 'multiple_choice' and not option_texts:
+                flash('Options are required for multiple choice questions.', 'danger')
+                return render_template('instructor/quiz_question_form.html', lesson=lesson)
+
+            # Create the question
             question = QuizQuestion(
                 question_text=question_text,
                 question_type=question_type,
-                order=int(order),
+                order=order,
                 quiz_id=lesson.quiz.id
             )
             db.session.add(question)
             db.session.flush()
-            
-            # Create options of the question
-            for i, option_text in enumerate(option_texts):
-                if option_text.strip():
+
+            if question_type == 'multiple_choice':
+                for i, option_text in enumerate(option_texts):
+                    t = option_text.strip()
+                    if not t:
+                        continue
                     is_correct = str(i) in correct_options
-                    option = QuizOption(
-                        option_text=option_text.strip(),
+                    db.session.add(QuizOption(
+                        option_text=t,
                         is_correct=is_correct,
                         question_id=question.id
-                    )
-                    db.session.add(option)
-            
+                    ))
+
             # Reset lesson status to pending when quiz questions are modified
             lesson.status = 'pending'
             db.session.commit()

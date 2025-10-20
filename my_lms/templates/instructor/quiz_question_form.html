@@ -43,10 +43,12 @@
             <select class="form-select rounded-3 shadow-sm" id="question_type" name="question_type" required>
               <option value="multiple_choice" {% if question and question.question_type == 'multiple_choice' %}selected{% endif %}>Multiple Choice (Single Answer)</option>
               <option value="true_false" {% if question and question.question_type == 'true_false' %}selected{% endif %}>True/False</option>
+              <option value="short_answer" {% if question and question.question_type == 'short_answer' %}selected{% endif %}>Short Answer</option>
+              <option value="paragraph" {% if question and question.question_type == 'paragraph' %}selected{% endif %}>Paragraph</option>
             </select>
           </div>
 
-          <!-- Options -->
+          <!-- Options or Text Type Notice -->
           <div id="options-container">
             <h6 class="mb-3 fw-semibold">Options <span class="text-danger">*</span></h6>
             {% if question and question.options %}
@@ -62,7 +64,7 @@
               </div>
               {% endfor %}
             {% else %}
-              <!-- Default new question -->
+              <!-- Default new question (MCQ only) -->
               <div class="mb-2 option-row">
                 <div class="input-group shadow-sm">
                   <input type="text" class="form-control" name="option_text[]" placeholder="Option text" required>
@@ -130,9 +132,27 @@ function toggleOptions() {
         </div>
       </div>`;
     addBtn.style.display = 'none';
+  } else if (type === 'short_answer' || type === 'paragraph') {
+    container.innerHTML = `
+      <div class="alert alert-info rounded-3 shadow-sm" role="alert">
+        This is a <strong>${type.replace('_', ' ')}</strong> question. Students will type their answer in a text box — no options needed.
+      </div>`;
+    addBtn.style.display = 'none';
   } else {
     addBtn.style.display = 'inline-block';
   }
+}
+
+function validateCorrectAnswer() {
+  const type = document.getElementById('question_type').value;
+  if (type === 'short_answer' || type === 'paragraph') return true;
+
+  const checked = document.querySelectorAll('input[name="correct_option[]"]:checked');
+  if (checked.length === 0) {
+    alert('Please select a correct answer before submitting!');
+    return false;
+  }
+  return true;
 }
 
 document.getElementById('add-option').addEventListener('click', function() {
@@ -162,16 +182,8 @@ document.getElementById('options-container').addEventListener('click', function(
   }
 });
 
-function validateCorrectAnswer() {
-  const checked = document.querySelectorAll('input[name="correct_option[]"]:checked');
-  if (checked.length === 0) {
-    alert('Please select a correct answer before submitting!');
-    return false;
-  }
-  return true;
-}
-
 document.addEventListener('DOMContentLoaded', toggleOptions);
 document.getElementById('question_type').addEventListener('change', toggleOptions);
 </script>
 {% endblock %}
+

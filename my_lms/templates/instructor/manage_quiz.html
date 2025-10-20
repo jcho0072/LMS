@@ -36,6 +36,14 @@
     {% endif %}
 
     {% if lesson.quiz %}
+
+      {% set type_labels = {
+        'paragraph': 'Paragraph',
+        'short_answer': 'Short Answer',
+        'multiple_choice': 'Multiple Choice',
+        'true_false': 'True / False'
+      } %}
+
       <!-- Quiz overview -->
       <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0d6efd;">
         <div class="card-header bg-white border-0">
@@ -71,7 +79,7 @@
                         {{ question.question_text }}
                       </h6>
                       <p class="mb-1 text-muted">
-                        Type: <span class="badge bg-info">{{ question.question_type }}</span>
+                        Type: <span class="badge bg-info">{{ type_labels[question.question_type] }}</span>
                         • Options: {{ question.options|length }}
                         • Correct: {{ question.options|selectattr('is_correct')|list|length }}
                       </p>
@@ -83,7 +91,7 @@
                             {% for option in question.options %}
                               <div class="form-check">
                                 <input class="form-check-input" type="{% if question.question_type == 'multiple_choice' %}radio{% else %}checkbox{% endif %}"
-                                       {% if option.is_correct %}checked{% endif %} disabled>
+                                      {% if option.is_correct %}checked{% endif %} disabled>
                                 <label class="form-check-label {% if option.is_correct %}text-success fw-bold{% endif %}">
                                   {{ option.option_text }}
                                 </label>
@@ -91,6 +99,18 @@
                             {% endfor %}
                           </div>
                         </div>
+                      {% else %}
+                        {% if question.question_type == 'paragraph' %}
+                          <div class="mt-2">
+                            <strong>Answer:</strong>
+                            <textarea class="form-control mt-2" rows="4" placeholder="Type your answer here..." disabled></textarea>
+                          </div>
+                        {% elif question.question_type == 'short_answer' %}
+                          <div class="mt-2">
+                            <strong>Answer:</strong>
+                            <input type="text" class="form-control mt-2" placeholder="Type your short answer..." disabled>
+                          </div>
+                        {% endif %}
                       {% endif %}
                     </div>
 
