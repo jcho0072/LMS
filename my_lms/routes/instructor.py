@@ -555,7 +555,7 @@ def register_routes(app):
             recompute_course_credits(course_id)
             flash(f'Lesson "{lesson.title}" has been added to the course.', 'success')
         
-        return redirect(url_for('course_lessons', course_id=course_id))
+        return redirect(url_for('instructor_course_lessons', course_id=course_id))
 
     @app.route('/instructor/courses/<int:course_id>/lessons/remove/<int:lesson_id>', methods=['POST'])
     @login_required
@@ -588,7 +588,7 @@ def register_routes(app):
         else:
             flash('This lesson is not assigned to this course.', 'warning')
         
-        return redirect(url_for('course_lessons', course_id=course_id))
+        return redirect(url_for('instructor_course_lessons', course_id=course_id))
 
     # =====================================================================
     # LESSON MANAGEMENT ROUTES
