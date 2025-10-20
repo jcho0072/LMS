@@ -79,33 +79,11 @@
               <span class="ms-auto small text-muted" id="counter" aria-live="polite"></span>
             </div>
 
-            <!-- List -->
+            <!-- List (initially empty; populated after selecting a course) -->
             <div class="border rounded" id="studentList" role="group" aria-label="Students">
-              {% if students and students|length %}
-                <div class="list-group list-group-flush">
-                  {% for s in students %}
-                    {% set full = ((s.first_name or '') ~ ' ' ~ (s.last_name or '')).strip() %}
-                    <label class="list-group-item d-flex align-items-center justify-content-between"
-                           data-search="{{ (full ~ ' ' ~ (s.email or ''))|lower }}">
-                      <div class="d-flex align-items-center">
-                        <input class="form-check-input me-3 student-checkbox"
-                               type="checkbox"
-                               name="student_ids"
-                               value="{{ s.id }}">
-                        <div>
-                          <div class="fw-semibold">
-                            {{ full if full else 'Unnamed' }}
-                            <span class="text-muted">(#{{ s.id }})</span>
-                          </div>
-                          {% if s.email %}<div class="small text-muted">{{ s.email }}</div>{% endif %}
-                        </div>
-                      </div>
-                    </label>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <div class="p-3 text-muted">No approved students available to enroll.</div>
-              {% endif %}
+              <div class="list-group list-group-flush">
+                <div class="p-3 text-muted">Select a course to load its enrolled students…</div>
+              </div>
             </div>
 
             <div class="form-text mt-2">You can add students now, or skip and enroll later.</div>
