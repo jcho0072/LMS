@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}Search Results - LMS{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">
+        <i class="fas fa-search me-2 text-primary"></i>Search Results
+      </h2>
+      <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+      </a>
+    </div>
+
+    <!-- Search Form -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-body">
+        <form method="GET" action="{{ url_for('instructor_search') }}" class="row g-3">
+          <div class="col-md-10">
+            <div class="input-group">
+              <span class="input-group-text bg-light border-0">
+                <i class="fas fa-search text-muted"></i>
+              </span>
+              <input type="text" 
+                     class="form-control form-control-lg border-0 shadow-sm" 
+                     name="q" 
+                     placeholder="Search classrooms, courses, or lessons..."
+                     value="{{ query }}"
+                     autocomplete="off">
+            </div>
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-lg w-100 rounded-pill shadow">
+              <i class="fas fa-search me-1"></i>Search
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Search Results Summary -->
+    {% if query %}
+      <div class="alert alert-info rounded-4 mb-4">
+        <i class="fas fa-info-circle me-2"></i>
+        <strong>Search Results for "{{ query }}"</strong>
+        <span class="badge bg-primary ms-2">{{ total_results }} result{{ 's' if total_results != 1 else '' }}</span>
+      </div>
+    {% endif %}
+
+    <!-- Results -->
+    {% if query %}
+      {% if total_results == 0 %}
+        <!-- No Results -->
+        <div class="text-center py-5">
+          <i class="fas fa-search fa-3x text-muted mb-3"></i>
+          <h4 class="text-muted">No results found</h4>
+          <p class="text-muted">Try searching with different keywords or check your spelling.</p>
+          <a href="{{ url_for('instructor_dashboard') }}" class="btn btn-outline-primary rounded-pill">
+            <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+          </a>
+        </div>
+      {% else %}
+        <!-- Classrooms Results -->
+        {% if classrooms %}
+          <div class="mb-5">
+            <h4 class="fw-bold text-dark mb-3">
+              <i class="fas fa-chalkboard-teacher me-2 text-info"></i>Classrooms
+              <span class="badge bg-info rounded-pill">{{ classrooms|length }}</span>
+            </h4>
+            <div class="row">
+              {% for classroom in classrooms %}
+                <div class="col-md-6 col-lg-4 mb-3">
+                  <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #17a2b8;">
+                    <div class="card-header bg-white border-0">
+                      <h6 class="card-title mb-0 fw-semibold text-dark">{{ classroom.name }}</h6>
+                    </div>
+                    <div class="card-body">
+                      <p class="text-muted small mb-2">
+                        <i class="fas fa-calendar me-1"></i>
+                        Created: {{ classroom.created_at.strftime('%Y-%m-%d') }}
+                      </p>
+                      <p class="text-muted small mb-3">
+                        <i class="fas fa-users me-1"></i>
+                        Students: {{ classroom.enrollments|length }}
+                      </p>
+                      <a href="{{ url_for('instructor_view_classroom', classroom_id=classroom.id) }}" 
+                         class="btn btn-outline-info btn-sm rounded-pill">
+                        <i class="fas fa-eye me-1"></i>View Details
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        <!-- Courses Results -->
+        {% if courses %}
+          <div class="mb-5">
+            <h4 class="fw-bold text-dark mb-3">
+              <i class="fas fa-book me-2 text-primary"></i>Courses
+              <span class="badge bg-primary rounded-pill">{{ courses|length }}</span>
+            </h4>
+            <div class="row">
+              {% for course in courses %}
+                <div class="col-md-6 col-lg-4 mb-3">
+                  <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #007bff;">
+                    <div class="card-header bg-white border-0">
+                      <h6 class="card-title mb-0 fw-semibold text-dark">{{ course.title }}</h6>
+                      <span class="badge bg-{% if course.status == 'approved' %}success{% elif course.status == 'draft' %}warning{% elif course.status == 'pending' %}info{% else %}secondary{% endif %} rounded-pill">
+                        {{ course.status.title() }}
+                      </span>
+                    </div>
+                    <div class="card-body">
+                      <p class="text-muted small mb-2">
+                        <i class="fas fa-calendar me-1"></i>
+                        Created: {{ course.created_at.strftime('%Y-%m-%d') }}
+                      </p>
+                      <p class="text-muted small mb-3">
+                        <i class="fas fa-list me-1"></i>
+                        Lessons: {{ course.lessons|length }}
+                      </p>
+                      <a href="{{ url_for('view_course', course_id=course.id) }}" 
+                         class="btn btn-outline-primary btn-sm rounded-pill">
+                        <i class="fas fa-eye me-1"></i>View Details
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        <!-- Lessons Results -->
+        {% if lessons %}
+          <div class="mb-5">
+            <h4 class="fw-bold text-dark mb-3">
+              <i class="fas fa-file-alt me-2 text-success"></i>Lessons
+              <span class="badge bg-success rounded-pill">{{ lessons|length }}</span>
+            </h4>
+            <div class="row">
+              {% for lesson in lessons %}
+                <div class="col-md-6 col-lg-4 mb-3">
+                  <div class="card h-100 shadow-sm border-0 rounded-4" style="border-top:4px solid #28a745;">
+                    <div class="card-header bg-white border-0">
+                      <h6 class="card-title mb-0 fw-semibold text-dark">{{ lesson.title }}</h6>
+                      <span class="badge bg-{% if lesson.status == 'approved' %}success{% elif lesson.status == 'draft' %}warning{% elif lesson.status == 'pending' %}info{% else %}secondary{% endif %} rounded-pill">
+                        {{ lesson.status.title() }}
+                      </span>
+                    </div>
+                    <div class="card-body">
+                      <p class="text-muted small mb-2">
+                        <i class="fas fa-calendar me-1"></i>
+                        Created: {{ lesson.created_at.strftime('%Y-%m-%d') }}
+                      </p>
+                      <p class="text-muted small mb-3">
+                        <i class="fas fa-tag me-1"></i>
+                        Type: 
+                        {% if lesson.content %}<span class="badge bg-success me-1">Text</span>{% endif %}
+                        {% if lesson.video_url %}<span class="badge bg-primary me-1">Video</span>{% endif %}
+                        {% if lesson.file_path %}<span class="badge bg-danger me-1">File</span>{% endif %}
+                        {% if lesson.quiz %}<span class="badge bg-warning me-1">Quiz</span>{% endif %}
+                        {% if lesson.assignments %}<span class="badge bg-info me-1">Assignment</span>{% endif %}
+                        {% if lesson.is_readonly %}
+                          <span class="badge bg-secondary ms-1">Read-only</span>
+                        {% endif %}
+                      </p>
+                      <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}" 
+                         class="btn btn-outline-success btn-sm rounded-pill">
+                        <i class="fas fa-eye me-1"></i>View Details
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      {% endif %}
+    {% else %}
+      <!-- No Search Query -->
+      <div class="text-center py-5">
+        <i class="fas fa-search fa-3x text-muted mb-3"></i>
+        <h4 class="text-muted">Start your search</h4>
+        <p class="text-muted">Enter a search term above to find your classrooms, courses, and lessons.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-focus search input
+    const searchInput = document.querySelector('input[name="q"]');
+    if (searchInput) {
+        searchInput.focus();
+        // Select all text for easy replacement
+        searchInput.select();
+    }
+    
+    // Add keyboard shortcut (Ctrl+K or Cmd+K) to focus search
+    document.addEventListener('keydown', function(e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+            e.preventDefault();
+            if (searchInput) {
+                searchInput.focus();
+                searchInput.select();
+            }
+        }
+    });
+    
+    // Add search suggestions (basic implementation)
+    const searchForm = document.querySelector('form[action="{{ url_for("instructor_search") }}"]');
+    if (searchForm) {
+        searchForm.addEventListener('submit', function(e) {
+            const query = searchInput.value.trim();
+            if (!query) {
+                e.preventDefault();
+                searchInput.focus();
+                return false;
+            }
+        });
+    }
+    
+    // Add smooth scrolling to results sections
+    const resultSections = document.querySelectorAll('h4[class*="fw-bold"]');
+    resultSections.forEach(section => {
+        section.style.cursor = 'pointer';
+        section.addEventListener('click', function() {
+            const nextCard = this.nextElementSibling;
+            if (nextCard) {
+                nextCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

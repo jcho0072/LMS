@@ -96,9 +96,7 @@
                     <div class="flex-grow-1">
                       <div class="d-flex align-items-center mb-2">
                         <span class="badge bg-primary me-2">Q{{ loop.index }}</span>
-                        <span class="badge bg-secondary me-2">
-                          {{ question.question_type.replace('_', ' ')|title }}
-                        </span>
+                        <span class="badge bg-secondary me-2">{{ question.question_type|title }}</span>
                         <span class="badge bg-info">{{ question.max_points }} pts</span>
                       </div>
                       <div class="fw-semibold mb-2">{{ question.prompt }}</div>
