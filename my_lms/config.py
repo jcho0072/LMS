@@ -14,6 +14,7 @@ class Config:
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
 
     # File uploads
+    UPLOAD_URL = "/static/uploads/"
     UPLOAD_FOLDER = os.path.join(basedir, "static", "uploads")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB
     ALLOWED_EXTENSIONS = {"pdf", "doc", "docx", "ppt", "pptx", "txt", "jpg", "jpeg", "png", "gif"}
