@@ -12,9 +12,16 @@
       <h2 class="fw-bold text-dark mb-0">
         {% if lesson %}Edit Lesson{% else %}Create New Lesson{% endif %}
       </h2>
-      <a href="{{ url_for('my_lessons') }}" class="btn btn-outline-secondary rounded-pill">
-        <i class="fas fa-arrow-left me-2"></i>Back to Lessons
-      </a>
+      <div class="d-flex gap-2">
+        {% if lesson %}
+        <a href="{{ url_for('list_or_create_assignments', lesson_id=lesson.id) }}" class="btn btn-outline-primary rounded-pill">
+          <i class="fas fa-tasks me-2"></i>Manage Assignments
+        </a>
+        {% endif %}
+        <a href="{{ url_for('my_lessons') }}" class="btn btn-outline-secondary rounded-pill">
+          <i class="fas fa-arrow-left me-2"></i>Back to Lessons
+        </a>
+      </div>
     </div>
 
     <!-- Form -->
@@ -32,7 +39,7 @@
                        value="{% if title %}{{ title }}{% elif lesson %}{{ lesson.title }}{% endif %}" required>
               </div>
               <div class="col-md-3 mb-3">
-                <label for="order" class="form-label fw-semibold">Lesson ID</label>
+                <label for="order" class="form-label fw-semibold">Lesson Order</label>
                 <input type="number" class="form-control" id="order" name="order"
                        value="{% if order %}{{ order }}{% elif lesson %}{{ lesson.order }}{% else %}0{% endif %}" min="0">
               </div>
@@ -102,18 +109,10 @@
                   </label>
                 </div>
               </div>
-              <!-- NEW: Assignment toggle -->
-              <div class="col-md-6 mb-3">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" id="has_assignment" name="has_assignment"
-                         {% if has_assignment %}checked{% elif lesson and lesson.assignment %}checked{% endif %}>
-                  <label class="form-check-label fw-semibold" for="has_assignment">
-                    <i class="fas fa-tasks text-info me-2"></i>Assignment
-                  </label>
-                </div>
-              </div>
+              
             </div>
           </div>
+
 
           <!-- Text Content -->
           <div class="mb-4" id="text-content" style="display: none;">
@@ -169,122 +168,7 @@
             {% endif %}
           </div>
 
-          <!-- NEW: Assignment Content -->
-          <div class="mb-4" id="assignment-content" style="display: none;">
-            <h5 class="fw-semibold text-dark mb-3">Assignment</h5>
-
-            <!-- Assignment description -->
-            <div class="mb-3">
-              <label for="assignment_description" class="form-label fw-semibold">Assignment Description</label>
-              <textarea class="form-control" id="assignment_description" name="assignment_description" rows="3"
-                        placeholder="Describe the assignment expectations, rubric hints, etc.">{% if assignment_description %}{{ assignment_description }}{% elif lesson and lesson.assignment and lesson.assignment.description %}{{ lesson.assignment.description }}{% endif %}</textarea>
-            </div>
-
-            <!-- Allow file upload -->
-            <div class="form-check form-switch mb-3">
-              <input class="form-check-input" type="checkbox" id="assignment_allow_file" name="assignment_allow_file"
-                    {% if assignment_allow_file %}checked{% elif lesson and lesson.assignment and lesson.assignment.allow_file %}checked{% endif %}>
-              <label class="form-check-label" for="assignment_allow_file">Allow file submission (PDF/DOCX/ZIP, enforced server-side)</label>
-            </div>
-
-            <!-- Questions builder -->
-            <div class="card border-0 shadow-sm rounded-4">
-              <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <h6 class="fw-semibold text-dark mb-0">Questions</h6>
-                  <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" id="add-asg-question">
-                    <i class="fas fa-plus me-1"></i>Add Question
-                  </button>
-                </div>
-
-                <div id="asg-questions-list" class="vstack gap-3">
-                  {# Prefill existing questions if editing #}
-                  {% if lesson and lesson.assignment and lesson.assignment.questions %}
-                    {% for q in lesson.assignment.questions %}
-                      <div class="card border rounded-3 asg-question-item" data-index="{{ loop.index0 }}">
-                        <div class="card-body">
-                          <div class="d-flex justify-content-between align-items-start">
-                            <div class="w-100">
-                              <div class="row g-2">
-                                <div class="col-md-8">
-                                  <label class="form-label fw-semibold">Prompt</label>
-                                  <textarea class="form-control" rows="2" name="assignment_questions[{{ loop.index0 }}][prompt]" required>{{ q.prompt }}</textarea>
-                                </div>
-                                <div class="col-md-4">
-                                  <label class="form-label fw-semibold">Max Points</label>
-                                  <input type="number" class="form-control" min="0" step="1"
-                                        name="assignment_questions[{{ loop.index0 }}][max_points]" value="{{ q.max_points|int }}" required>
-                                </div>
-                                <div class="col-md-4">
-                                  <label class="form-label fw-semibold">Type</label>
-                                  <select class="form-select asg-qtype" name="assignment_questions[{{ loop.index0 }}][type]">
-                                    <option value="free_text" {% if q.question_type=='free_text' %}selected{% endif %}>Free Text</option>
-                                    <option value="mcq" {% if q.question_type=='mcq' %}selected{% endif %}>Multiple Choice</option>
-                                    <option value="true_false" {% if q.question_type=='true_false' %}selected{% endif %}>True / False</option>
-                                  </select>
-                                </div>
-                                <div class="col-md-8">
-                                  <label class="form-label fw-semibold">Model Answer (optional, for free-text)</label>
-                                  <textarea class="form-control asg-model-answer" rows="2"
-                                            name="assignment_questions[{{ loop.index0 }}][model_answer]">{{ q.model_answer or '' }}</textarea>
-                                </div>
-                              </div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger ms-2 remove-asg-question">
-                              <i class="fas fa-trash"></i>
-                            </button>
-                          </div>
-
-                          <!-- MCQ options -->
-                          <div class="asg-mcq mt-3" {% if q.question_type!='mcq' %}style="display:none"{% endif %}>
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                              <span class="fw-semibold">Options</span>
-                              <button type="button" class="btn btn-sm btn-outline-secondary add-mcq-option">Add Option</button>
-                            </div>
-                            <div class="vstack gap-2 asg-mcq-options">
-                              {% for opt in q.options %}
-                                <div class="input-group">
-                                  <span class="input-group-text">
-                                    <input class="form-check-input mt-0" type="checkbox"
-                                          name="assignment_questions[{{ loop.parent.index0 }}][options][{{ loop.index0 }}][is_correct]"
-                                          {% if opt.is_correct %}checked{% endif %}>
-                                  </span>
-                                  <input type="text" class="form-control"
-                                        name="assignment_questions[{{ loop.parent.index0 }}][options][{{ loop.index0 }}][text]"
-                                        value="{{ opt.option_text }}" placeholder="Option text">
-                                  <button type="button" class="btn btn-outline-danger remove-mcq-option">
-                                    <i class="fas fa-times"></i>
-                                  </button>
-                                </div>
-                              {% endfor %}
-                            </div>
-                          </div>
-
-                          <!-- True/False settings -->
-                          <div class="asg-tf mt-3" {% if q.question_type!='true_false' %}style="display:none"{% endif %}>
-                            <span class="fw-semibold me-3">Correct answer:</span>
-                            <div class="form-check form-check-inline">
-                              <input class="form-check-input" type="radio"
-                                    name="assignment_questions[{{ loop.index0 }}][tf_correct]" value="true"
-                                    {% if q.tf_correct is defined and q.tf_correct %}checked{% endif %}>
-                              <label class="form-check-label">True</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                              <input class="form-check-input" type="radio"
-                                    name="assignment_questions[{{ loop.index0 }}][tf_correct]" value="false"
-                                    {% if q.tf_correct is defined and not q.tf_correct %}checked{% endif %}>
-                              <label class="form-check-label">False</label>
-                            </div>
-                          </div>
-
-                        </div>
-                      </div>
-                    {% endfor %}
-                  {% endif %}
-                </div>
-              </div>
-            </div>
-          </div>
+          
 
           <!-- Submit Buttons -->
           <div class="d-flex justify-content-between mt-4">
@@ -305,8 +189,8 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   // Section toggles
-  const checkboxes = ['has_text', 'has_video', 'has_file', 'has_quiz', 'has_assignment'];
-  const sections   = ['text-content','video-content','file-content','quiz-content','assignment-content'];
+  const checkboxes = ['has_text', 'has_video', 'has_file', 'has_quiz'];
+  const sections   = ['text-content','video-content','file-content','quiz-content'];
 
   function toggleSections() {
     checkboxes.forEach((checkboxId, i) => {
@@ -322,161 +206,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (el) el.addEventListener('change', toggleSections);
   });
 
-  // -------- Assignment Question Builder --------
-  const list = document.getElementById('asg-questions-list');
-  const addBtn = document.getElementById('add-asg-question');
-
-  function nextIndex() {
-    return list.querySelectorAll('.asg-question-item').length;
-  }
-
-  function mcqOptionRow(qIdx, optIdx, value = '', checked = false) {
-    const div = document.createElement('div');
-    div.className = 'input-group';
-    div.innerHTML = `
-      <span class="input-group-text">
-        <input class="form-check-input mt-0" type="checkbox"
-               name="assignment_questions[${qIdx}][options][${optIdx}][is_correct]" ${checked ? 'checked' : ''}>
-      </span>
-      <input type="text" class="form-control"
-             name="assignment_questions[${qIdx}][options][${optIdx}][text]" value="${value.replace(/"/g,'&quot;')}" placeholder="Option text">
-      <button type="button" class="btn btn-outline-danger remove-mcq-option"><i class="fas fa-times"></i></button>
-    `;
-    return div;
-  }
-
-  function makeQuestionCard(idx) {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'card border rounded-3 asg-question-item';
-    wrapper.dataset.index = String(idx);
-    wrapper.innerHTML = `
-      <div class="card-body">
-        <div class="d-flex justify-content-between align-items-start">
-          <div class="w-100">
-            <div class="row g-2">
-              <div class="col-md-8">
-                <label class="form-label fw-semibold">Prompt</label>
-                <textarea class="form-control" rows="2" name="assignment_questions[${idx}][prompt]" required></textarea>
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Max Points</label>
-                <input type="number" class="form-control" min="0" step="1"
-                       name="assignment_questions[${idx}][max_points]" value="5" required>
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold">Type</label>
-                <select class="form-select asg-qtype" name="assignment_questions[${idx}][type]">
-                  <option value="free_text" selected>Free Text</option>
-                  <option value="mcq">Multiple Choice</option>
-                  <option value="true_false">True / False</option>
-                </select>
-              </div>
-              <div class="col-md-8">
-                <label class="form-label fw-semibold">Model Answer (optional, for free-text)</label>
-                <textarea class="form-control asg-model-answer" rows="2"
-                          name="assignment_questions[${idx}][model_answer]"></textarea>
-              </div>
-            </div>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline-danger ms-2 remove-asg-question">
-            <i class="fas fa-trash"></i>
-          </button>
-        </div>
-
-        <!-- MCQ options -->
-        <div class="asg-mcq mt-3" style="display:none">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="fw-semibold">Options</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary add-mcq-option">Add Option</button>
-          </div>
-          <div class="vstack gap-2 asg-mcq-options"></div>
-        </div>
-
-        <!-- True/False settings -->
-        <div class="asg-tf mt-3" style="display:none">
-          <span class="fw-semibold me-3">Correct answer:</span>
-          <div class="form-check form-check-inline">
-            <input class="form-check-input" type="radio"
-                   name="assignment_questions[${idx}][tf_correct]" value="true" checked>
-            <label class="form-check-label">True</label>
-          </div>
-          <div class="form-check form-check-inline">
-            <input class="form-check-input" type="radio"
-                   name="assignment_questions[${idx}][tf_correct]" value="false">
-            <label class="form-check-label">False</label>
-          </div>
-        </div>
-      </div>
-    `;
-    return wrapper;
-  }
-
-  function wireQuestionCard(card) {
-    const qIdx = Number(card.dataset.index);
-    const typeSelect = card.querySelector('.asg-qtype');
-    const mcqBlock = card.querySelector('.asg-mcq');
-    const tfBlock  = card.querySelector('.asg-tf');
-    const modelAns = card.querySelector('.asg-model-answer');
-    const mcqList  = card.querySelector('.asg-mcq-options');
-    const addOptBtn = card.querySelector('.add-mcq-option');
-
-    function showForType(t) {
-      // Free text
-      if (t === 'free_text') {
-        mcqBlock.style.display = 'none';
-        tfBlock.style.display  = 'none';
-        modelAns.closest('.col-md-8').style.display = '';
-      }
-      // MCQ
-      if (t === 'mcq') {
-        mcqBlock.style.display = '';
-        tfBlock.style.display  = 'none';
-        modelAns.closest('.col-md-8').style.display = 'none';
-        if (!mcqList.children.length) {
-          // seed with two blank options
-          mcqList.appendChild(mcqOptionRow(qIdx, 0, '', false));
-          mcqList.appendChild(mcqOptionRow(qIdx, 1, '', false));
-        }
-      }
-      // True/False
-      if (t === 'true_false') {
-        mcqBlock.style.display = 'none';
-        tfBlock.style.display  = '';
-        modelAns.closest('.col-md-8').style.display = 'none';
-      }
-    }
-
-    typeSelect.addEventListener('change', e => {
-      showForType(e.target.value);
-    });
-    showForType(typeSelect.value);
-
-    addOptBtn?.addEventListener('click', () => {
-      const optIdx = mcqList.querySelectorAll('.input-group').length;
-      mcqList.appendChild(mcqOptionRow(qIdx, optIdx, '', false));
-    });
-
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.remove-mcq-option')) {
-        e.target.closest('.input-group').remove();
-      }
-      if (e.target.closest('.remove-asg-question')) {
-        card.remove();
-        // Index gaps are fine; handle normalization server-side if you care.
-      }
-    });
-  }
-
-  // Wire pre-rendered (server-side) questions, if any
-  list?.querySelectorAll('.asg-question-item').forEach(wireQuestionCard);
-
-  // Add new question
-  addBtn?.addEventListener('click', () => {
-    const idx = nextIndex();
-    const card = makeQuestionCard(idx);
-    list.appendChild(card);
-    wireQuestionCard(card);
-  });
+  // Assignment creation is managed in a separate page now
 });
 </script>
 {% endblock %}

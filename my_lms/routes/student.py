@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from flask import render_template, redirect, url_for, flash, request, jsonify
+from flask import render_template, redirect, url_for, flash, request, jsonify, abort, send_from_directory
 from flask_login import login_required, current_user
 from sqlalchemy.orm import selectinload
 from sqlalchemy import func
+from pathlib import Path
 
 from models import (
     db,
@@ -457,6 +458,7 @@ def register_routes(app):
             lesson_id=lesson_id,
             course_id=course_with_lesson.id,
             score=None,  # waiting for manual grading
+            submitted_at=datetime.now(timezone.utc)  # Explicitly set submission time
         )
         db.session.add(submission)
         db.session.flush()
@@ -466,6 +468,7 @@ def register_routes(app):
             answer_key = f"question_{question.id}"
             answer_value = request.form.get(answer_key)  # raw submitted value
             option_text = ""
+            answer_text = ""
 
             if question.question_type == "multiple_choice" and answer_value:
                 try:
@@ -474,6 +477,8 @@ def register_routes(app):
                     selected = None
                 if selected and selected.question_id == question.id:
                     option_text = selected.option_text
+            elif question.question_type in ["short_answer", "free_text"]:
+                answer_text = (answer_value or "").strip()
             else:
                 option_text = (answer_value or "").strip()
 
@@ -483,6 +488,7 @@ def register_routes(app):
                     question_id=question.id,
                     answer_value=answer_value,
                     option_text=option_text,
+                    answer_text=answer_text,
                     is_correct=None,  # manual grading flow
                 )
             )
@@ -572,57 +578,67 @@ def register_routes(app):
             flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
-        assignment = (
+        # For multi-assignment support: load all assignments for this lesson
+        assignments = (
             db.session.query(Assignment)
             .options(
                 selectinload(Assignment.questions).selectinload(AssignmentQuestion.options),
                 selectinload(Assignment.resources),
             )
             .filter(Assignment.lesson_id == lesson_id)
-            .first()
+            .order_by(Assignment.created_at.asc())
+            .all()
         )
-        if not assignment:
-            flash("This lesson does not have an assignment.", "danger")
+        if not assignments:
+            flash("This lesson does not have assignments.", "danger")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         # Students must not see unpublished assignments (instructors can preview)
-        if current_user.role == "student" and not getattr(assignment, "is_published", False):
-            flash("This assignment is not published yet.", "warning")
-            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+        # Filter out unpublished assignments for students
+        if current_user.role == "student":
+            assignments = [a for a in assignments if getattr(a, "is_published", False)]
+            if not assignments:
+                flash("No published assignments available for this lesson.", "warning")
+                return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
-        existing_submission = AssignmentSubmission.query.filter_by(
-            assignment_id=assignment.id,
-            student_id=current_user.id,
-            lesson_id=lesson_id,
-            course_id=course_with_lesson.id,
-        ).first()
-
-        graded = False
-        grade = None
-        if existing_submission:
-            grade = (
-                db.session.query(Grade)
-                .filter(Grade.assignment_submission_id == existing_submission.id)
-                .first()
-            )
-            graded = grade is not None
-
-        # Visible pre-attempt resources
-        resources = []
-        if hasattr(assignment, "resources") and assignment.resources:
-            resources = [r for r in assignment.resources if getattr(r, "is_visible", True)]
-            resources.sort(key=lambda r: getattr(r, "sort_order", 0))
+        # Build per-assignment status
+        asg_data = []
+        for asg in assignments:
+            existing_submission = AssignmentSubmission.query.filter_by(
+                assignment_id=asg.id,
+                student_id=current_user.id,
+                lesson_id=lesson_id,
+                course_id=course_with_lesson.id,
+            ).first()
+            graded = False
+            grade = None
+            if existing_submission:
+                grade = (
+                    db.session.query(Grade)
+                    .filter(Grade.assignment_submission_id == existing_submission.id)
+                    .first()
+                )
+                graded = grade is not None
+            # visible resources
+            resources = []
+            if hasattr(asg, 'resources') and asg.resources:
+                resources = [r for r in asg.resources if getattr(r, 'is_visible', True)]
+                resources.sort(key=lambda r: getattr(r, 'sort_order', 0))
+            asg_data.append({
+                'assignment': asg,
+                'existing_submission': existing_submission,
+                'graded': graded,
+                'grade': grade,
+                'resources': resources,
+            })
 
         return render_template(
             "student/assignment_view.html",
             lesson=lesson,
             course=course_with_lesson,
             course_id=course_with_lesson.id,
-            assignment=assignment,
-            existing_submission=existing_submission,
-            graded=graded,
-            grade=grade,
-            resources=resources,
+            assignments=assignments,
+            assignments_data=asg_data,
             deadline_passed=_deadline_passed(lesson.deadline),
             now=datetime.now(),
         )
@@ -738,6 +754,112 @@ def register_routes(app):
         flash("Assignment submitted successfully! Awaiting instructor grading.", "success")
         return redirect(url_for("view_assignment_submission", submission_id=sub.id))
 
+    @app.route("/student/lessons/<int:lesson_id>/assignments/<int:assignment_id>/submit", methods=["POST"])
+    @login_required
+    def submit_assignment_multi(lesson_id, assignment_id):
+        """
+        Submit a specific assignment (multi-assignment support).
+        """
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+
+        lesson = Lesson.query.get_or_404(lesson_id)
+        course_with_lesson = _course_for_lesson(lesson_id)
+
+        if not course_with_lesson:
+            flash("This lesson is not part of any course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        if not _is_student_in_classroom_for_course(course_with_lesson.id, current_user.id):
+            flash("You do not have access to this lesson. You must be enrolled in a classroom for this course.", "danger")
+            return redirect(url_for("student_my_courses"))
+
+        # Lock and deadline checks
+        if not is_lesson_unlocked(course_with_lesson.id, current_user.id, lesson):
+            flash("This assignment is locked. Complete the previous lesson to unlock.", "warning")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        if _deadline_passed(lesson.deadline):
+            flash("Assignment submission is past the deadline.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        assignment = (
+            db.session.query(Assignment)
+            .options(selectinload(Assignment.questions).selectinload(AssignmentQuestion.options))
+            .filter(Assignment.id == assignment_id, Assignment.lesson_id == lesson_id)
+            .first()
+        )
+        if not assignment:
+            flash("Assignment not found.", "danger")
+            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+
+        # Prevent multiple submissions of this assignment
+        existing = AssignmentSubmission.query.filter_by(
+            assignment_id=assignment.id,
+            student_id=current_user.id,
+            lesson_id=lesson_id,
+            course_id=course_with_lesson.id,
+        ).first()
+        if existing:
+            flash("You’ve already submitted this assignment. Awaiting manual grading.", "info")
+            return redirect(url_for("view_assignment_submission", submission_id=existing.id))
+
+        # Optional file
+        file_path = None
+        if assignment.allow_file and "assignment_file" in request.files:
+            file = request.files["assignment_file"]
+            if file and file.filename:
+                saved = save_uploaded_file(file, subfolder="submissions")
+                if not saved:
+                    flash("Invalid file type. Allowed types: PDF, DOC, PPT, images/ZIP.", "danger")
+                    return redirect(url_for("view_assignment", lesson_id=lesson_id))
+                file_path = saved
+
+        # Create submission
+        sub = AssignmentSubmission(
+            assignment_id=assignment.id,
+            lesson_id=lesson.id,
+            course_id=course_with_lesson.id,
+            student_id=current_user.id,
+            file_path=file_path,
+        )
+        db.session.add(sub)
+        db.session.flush()
+
+        # Persist answers
+        for q in (assignment.questions or []):
+            form_key = f"asg_q_{q.id}"
+            if q.question_type in ("multiple_choice", "true_false"):
+                raw = request.form.get(form_key)
+                selected_option = None
+                if raw:
+                    try:
+                        opt_id = int(raw)
+                        selected_option = next((o for o in q.options if o.id == opt_id), None)
+                    except (TypeError, ValueError):
+                        selected_option = None
+                db.session.add(AssignmentAnswer(
+                    submission_id=sub.id,
+                    question_id=q.id,
+                    selected_option_id=selected_option.id if selected_option else None,
+                    answer_text=None,
+                    score=None,
+                ))
+            else:
+                ans_text = (request.form.get(form_key) or "").strip()
+                db.session.add(AssignmentAnswer(
+                    submission_id=sub.id,
+                    question_id=q.id,
+                    answer_text=ans_text or None,
+                    score=None,
+                ))
+
+        db.session.commit()
+
+        flash("Assignment submitted successfully! Awaiting instructor grading.", "success")
+        return redirect(url_for("view_assignment_submission", submission_id=sub.id))
+    
     @app.route("/student/assignments/submissions/<int:submission_id>")
     @login_required
     def view_assignment_submission(submission_id):
@@ -761,8 +883,13 @@ def register_routes(app):
         )
         graded = grade is not None
 
-        # Build answers map for easy rendering
-        answers = {a.question_id: a for a in sub.answers}
+        # Build answers map for easy rendering (load selected_option relationship)
+        answers_map = {a.question_id: a for a in sub.answers}
+        # Ensure selected_option relationship is loaded
+        for answer in answers_map.values():
+            if answer.selected_option_id:
+                # Load the selected option
+                answer.selected_option = AssignmentOption.query.get(answer.selected_option_id)
         questions = (
             AssignmentQuestion.query
             .options(selectinload(AssignmentQuestion.options))
@@ -770,6 +897,14 @@ def register_routes(app):
             .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
             .all()
         )
+        
+        # Create answers list with question objects for template
+        answers = []
+        for question in questions:
+            answer = answers_map.get(question.id)
+            if answer:
+                answer.question = question  # Add question object to answer
+                answers.append(answer)
 
         return render_template(
             "student/assignment_submission_view.html",
@@ -782,6 +917,31 @@ def register_routes(app):
             answers=answers,
             questions=questions,
         )
+
+    @app.get("/student/resources/<int:resource_id>/download")
+    @login_required
+    def student_download_assignment_resource(resource_id):
+        """Download assignment resource files"""
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+            
+        r = AssignmentResource.query.get_or_404(resource_id)
+        a = r.assignment
+
+        # must be visible and assignment published
+        if not a.is_published or not r.is_visible:
+            abort(403)
+
+        # (Optional) ensure user is enrolled in a course containing this lesson
+        # If you want stricter access, check CourseLesson -> CourseEnrollment here.
+
+        if r.resource_type != "file" or not r.file_path:
+            abort(404)
+
+        p = Path(r.file_path).resolve()
+        # Serve from its directory with the filename; protects against path tricks
+        return send_from_directory(directory=str(p.parent), path=p.name, as_attachment=True)
 
     # ======================
     # View a single Lesson (locks enforced)
@@ -818,10 +978,21 @@ def register_routes(app):
             flash("This lesson is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
+        # Load quiz submission with grade for current student
+        quiz_submission = None
+        if lesson.quiz:
+            quiz_submission = (
+                QuizSubmission.query
+                .options(selectinload(QuizSubmission.grade))
+                .filter_by(quiz_id=lesson.quiz.id, student_id=current_user.id)
+                .first()
+            )
+
         return render_template(
             "student/student_view_lesson.html",
             lesson=lesson,
             course_id=course_with_lesson.id,
+            quiz_submission=quiz_submission,
             now=datetime.now(),
         )
 

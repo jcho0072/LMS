@@ -5,7 +5,7 @@ import pytz
 from flask_login import login_required, current_user
 from models import (
     db, User, Classroom, Course, CourseLesson, Lesson,
-    ClassroomLesson, ClassroomEnrollment, Notification
+    ClassroomLesson, ClassroomEnrollment, Notification, CourseEnrollment
 )
 
 KL = pytz.timezone("Asia/Kuala_Lumpur")
@@ -96,17 +96,19 @@ def register_routes(app):
                     pass
 
             if selected_ids:
+                # Only keep students who are approved, and already enrolled in this course
                 rows = (
-                    User.query
+                    db.session.query(User.id)
+                    .join(CourseEnrollment, CourseEnrollment.student_id == User.id)
                     .filter(
                         User.id.in_(selected_ids),
                         User.role == "student",
                         User.status == "approved",
+                        CourseEnrollment.course_id == course.id,
                     )
-                    .with_entities(User.id)
                     .all()
                 )
-                valid_ids = {r.id for r in rows}
+                valid_ids = {rid for (rid,) in rows}
                 existing = {
                     e.student_id
                     for e in ClassroomEnrollment.query.filter(

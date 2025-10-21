@@ -153,15 +153,29 @@ class Lesson(db.Model):
         server_default="manual_rubric",
     )
     pass_percent = db.Column(db.Float, nullable=True)
+    
+    # Read-only mode
+    is_readonly = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
 
     instructor = db.relationship("User", backref=db.backref("lessons_created", lazy=True))
 
-    # One-to-one convenience relationships
+    # One-to-one convenience relationships (quiz, rubric)
     quiz = db.relationship("Quiz", backref="lesson", uselist=False, cascade="all, delete-orphan")
     rubric = db.relationship("Rubric", back_populates="lesson", uselist=False)
-    assignment = db.relationship(
-        "Assignment", back_populates="lesson", uselist=False, cascade="all, delete-orphan"
+
+    # One-to-many: a lesson can have zero or more assignments
+    assignments = db.relationship(
+        "Assignment",
+        back_populates="lesson",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="Assignment.created_at.asc()",
     )
+
+    @property
+    def assignment(self):
+        """Backward-compat: return the first assignment if present (else None)."""
+        return self.assignments[0] if getattr(self, "assignments", None) else None
 
     __table_args__ = (
         CheckConstraint("credits BETWEEN 1 AND 6", name="ck_lesson_credits_range"),
@@ -184,6 +198,7 @@ class Quiz(db.Model):
     lesson_id = db.Column(
         db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False
     )
+    max_attempts = db.Column(db.Integer) # this should be 1, student can only reattempt in another classroom 
 
     questions = db.relationship(
         "QuizQuestion", backref="quiz", lazy=True, cascade="all, delete-orphan"
@@ -198,14 +213,31 @@ class QuizQuestion(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     question_text = db.Column(db.Text, nullable=False)
-    question_type = db.Column(db.String(20), default="multiple_choice")  # multiple_choice | true_false
-    order = db.Column(db.Integer, default=0)
+    question_type = db.Column(
+        db.Enum(
+            "short_answer",
+            "free_text",
+            "multiple_choice",
+            "true_false",
+            name="quiz_question_type",
+        ),
+        nullable=False,
+        server_default="short_answer",
+    )
+    max_points = db.Column(db.Float, nullable=False, default=5.0)
+    word_limit = db.Column(db.Integer)  # For short_answer questions
+    order = db.Column(db.Integer, nullable=False, default=0)
     quiz_id = db.Column(
         db.Integer, db.ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False
     )
 
     options = db.relationship(
         "QuizOption", backref="question", lazy=True, cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("max_points >= 0", name="ck_quiz_q_points_nonneg"),
+        CheckConstraint("word_limit IS NULL OR word_limit > 0", name="ck_quiz_q_word_limit_positive"),
     )
 
     def __repr__(self) -> str:
@@ -233,7 +265,6 @@ class QuizSubmission(db.Model):
     __tablename__ = "quiz_submissions"
 
     id = db.Column(db.Integer, primary_key=True)
-    submitted_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     score = db.Column(db.Float)  # legacy/preview; not used for completion
 
     student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -241,7 +272,23 @@ class QuizSubmission(db.Model):
     lesson_id = db.Column(db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False)
     course_id = db.Column(db.Integer, db.ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
 
-    student = db.relationship("User", backref=db.backref("quiz_submissions", lazy=True))
+    status = db.Column(
+        db.Enum("draft", "submitted", "graded", name="quiz_submission_status"),
+        nullable=False,
+        server_default="draft",
+    )
+    attempt_no = db.Column(db.Integer, nullable=False, server_default="1")
+    submitted_at = db.Column(db.DateTime(timezone=True), default=db.func.current_timestamp())
+    graded_at = db.Column(db.DateTime(timezone=True))
+    graded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    total_score = db.Column(db.Float, nullable=False, server_default="0")
+
+    student = db.relationship(
+        "User",
+        foreign_keys=[student_id],
+        backref=db.backref("quiz_submissions", lazy=True),
+    )
+    grader = db.relationship("User", foreign_keys=[graded_by])
     quiz = db.relationship("Quiz", backref=db.backref("submissions", lazy=True))
     lesson = db.relationship("Lesson", backref=db.backref("quiz_submissions", lazy=True))
     course = db.relationship("Course", backref=db.backref("quiz_submissions", lazy=True))
@@ -255,6 +302,11 @@ class QuizSubmission(db.Model):
         uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("quiz_id", "student_id", "attempt_no", name="uq_quiz_submission_attempt"),
+        CheckConstraint("attempt_no >= 1", name="ck_quiz_attempt_no"),
     )
 
     def __repr__(self) -> str:
@@ -278,7 +330,15 @@ class QuizAnswer(db.Model):
         db.Integer, db.ForeignKey("quiz_questions.id", ondelete="CASCADE"), nullable=False
     )
 
+    answer_text = db.Column(db.Text)      # no word limit
+    score = db.Column(db.Float)           # nullable until graded
+    feedback = db.Column(db.Text)
+
     question = db.relationship("QuizQuestion", backref=db.backref("answers", lazy=True))
+
+    __table_args__ = (
+        CheckConstraint("score IS NULL OR score >= 0", name="ck_quiz_answer_score_nonneg"),
+    )
 
     def __repr__(self) -> str:
         return f"<QuizAnswer {self.answer_value} - {'Correct' if self.is_correct else 'Incorrect'}>"
@@ -309,11 +369,12 @@ class Assignment(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     lesson_id = db.Column(
-        db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+        db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    lesson = db.relationship("Lesson", back_populates="assignment")
+    lesson = db.relationship("Lesson", back_populates="assignments")
 
     description = db.Column(db.Text)                # instructions for students
+    instructional_notes = db.Column(db.Text)       # instructor notes (not visible to students)
     allow_file = db.Column(db.Boolean, default=True)
     grading_mode = db.Column(db.String(20), default="manual")  # 'manual' enforced
 
@@ -325,6 +386,9 @@ class Assignment(db.Model):
     )
 
     is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+    
+    # Marker rubric (file upload)
+    marker_rubric_path = db.Column(db.String(500))  # Path to uploaded marker rubric file
 
     questions = db.relationship(
         "AssignmentQuestion",
@@ -460,6 +524,7 @@ class AssignmentAnswer(db.Model):
         db.Integer, db.ForeignKey("assignment_questions.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
+
     selected_option_id = db.Column(
         db.Integer, db.ForeignKey("assignment_options.id", ondelete="SET NULL"),
         nullable=True, index=True
@@ -469,6 +534,7 @@ class AssignmentAnswer(db.Model):
 
     answer_text = db.Column(db.Text)  # student response (short/long text)
     score = db.Column(db.Float)       # manual score per question
+    feedback = db.Column(db.Text)    # instructor feedback for this answer
 
     question = db.relationship("AssignmentQuestion", backref=db.backref("answers", lazy=True))
 
@@ -622,6 +688,10 @@ class Grade(db.Model):
     feedback = db.Column(db.Text)
     graded_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     graded_at = db.Column(db.DateTime, default=db.func.current_timestamp(), nullable=False)
+    
+    # Grades visibility control
+    is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+    published_at = db.Column(db.DateTime(timezone=True))
 
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 

@@ -43,10 +43,27 @@
             <select class="form-select rounded-3 shadow-sm" id="question_type" name="question_type" required>
               <option value="multiple_choice" {% if question and question.question_type == 'multiple_choice' %}selected{% endif %}>Multiple Choice (Single Answer)</option>
               <option value="true_false" {% if question and question.question_type == 'true_false' %}selected{% endif %}>True/False</option>
+              <option value="short_answer" {% if question and question.question_type == 'short_answer' %}selected{% endif %}>Short Answer (with word limit)</option>
+              <option value="free_text" {% if question and question.question_type == 'free_text' %}selected{% endif %}>Free Text (no word limit)</option>
             </select>
           </div>
 
-          <!-- Options -->
+          <!-- Max Points -->
+          <div class="mb-3">
+            <label for="max_points" class="form-label fw-semibold">Max Points <span class="text-danger">*</span></label>
+            <input type="number" class="form-control rounded-3 shadow-sm" id="max_points" name="max_points" 
+                   value="{{ question.max_points if question else 5.0 }}" min="0" step="0.1" required>
+          </div>
+
+          <!-- Word Limit (for short answer only) -->
+          <div class="mb-3" id="word_limit_container" style="display: none;">
+            <label for="word_limit" class="form-label fw-semibold">Word Limit <span class="text-danger">*</span></label>
+            <input type="number" class="form-control rounded-3 shadow-sm" id="word_limit" name="word_limit" 
+                   value="{{ question.word_limit if question and question.word_limit else '' }}" min="1">
+            <div class="form-text">Set a word limit for short answer questions. Leave empty for no limit.</div>
+          </div>
+
+          <!-- Options or Text Type Notice -->
           <div id="options-container">
             <h6 class="mb-3 fw-semibold">Options <span class="text-danger">*</span></h6>
             {% if question and question.options %}
@@ -62,7 +79,7 @@
               </div>
               {% endfor %}
             {% else %}
-              <!-- Default new question -->
+              <!-- Default new question (MCQ only) -->
               <div class="mb-2 option-row">
                 <div class="input-group shadow-sm">
                   <input type="text" class="form-control" name="option_text[]" placeholder="Option text" required>
@@ -111,6 +128,17 @@ function toggleOptions() {
   const type = document.getElementById('question_type').value;
   const container = document.getElementById('options-container');
   const addBtn = document.getElementById('add-option');
+  const wordLimitContainer = document.getElementById('word_limit_container');
+  const wordLimitInput = document.getElementById('word_limit');
+
+  // Show/hide word limit for short answer questions
+  if (type === 'short_answer') {
+    wordLimitContainer.style.display = 'block';
+    wordLimitInput.required = true;
+  } else {
+    wordLimitContainer.style.display = 'none';
+    wordLimitInput.required = false;
+  }
 
   if (type === 'true_false') {
     container.innerHTML = `
@@ -130,9 +158,27 @@ function toggleOptions() {
         </div>
       </div>`;
     addBtn.style.display = 'none';
+  } else if (type === 'short_answer' || type === 'free_text') {
+    container.innerHTML = `
+      <div class="alert alert-info rounded-3 shadow-sm" role="alert">
+        This is a <strong>${type.replace('_', ' ')}</strong> question. Students will type their answer in a text box — no options needed.
+      </div>`;
+    addBtn.style.display = 'none';
   } else {
     addBtn.style.display = 'inline-block';
   }
+}
+
+function validateCorrectAnswer() {
+  const type = document.getElementById('question_type').value;
+  if (type === 'short_answer' || type === 'free_text') return true;
+
+  const checked = document.querySelectorAll('input[name="correct_option[]"]:checked');
+  if (checked.length === 0) {
+    alert('Please select a correct answer before submitting!');
+    return false;
+  }
+  return true;
 }
 
 document.getElementById('add-option').addEventListener('click', function() {
@@ -162,16 +208,8 @@ document.getElementById('options-container').addEventListener('click', function(
   }
 });
 
-function validateCorrectAnswer() {
-  const checked = document.querySelectorAll('input[name="correct_option[]"]:checked');
-  if (checked.length === 0) {
-    alert('Please select a correct answer before submitting!');
-    return false;
-  }
-  return true;
-}
-
 document.addEventListener('DOMContentLoaded', toggleOptions);
 document.getElementById('question_type').addEventListener('change', toggleOptions);
 </script>
 {% endblock %}
+

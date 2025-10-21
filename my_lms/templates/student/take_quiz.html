@@ -32,8 +32,22 @@
                     </label>
                   </div>
                 {% endfor %}
-              {% else %}
-                <textarea class="form-control" name="question_{{ q.id }}" rows="3" placeholder="Type your answer"></textarea>
+              {% elif q.question_type == 'short_answer' %}
+                <div class="mb-2">
+                  <textarea class="form-control" name="question_{{ q.id }}" rows="3" 
+                            placeholder="Type your answer{% if q.word_limit %} (max {{ q.word_limit }} words){% endif %}"
+                            {% if q.word_limit %}data-word-limit="{{ q.word_limit }}"{% endif %}></textarea>
+                  {% if q.word_limit %}
+                    <div class="form-text">
+                      <span id="word_count_{{ q.id }}">0</span> / {{ q.word_limit }} words
+                    </div>
+                  {% endif %}
+                </div>
+              {% elif q.question_type == 'free_text' %}
+                <div class="mb-2">
+                  <textarea class="form-control" name="question_{{ q.id }}" rows="5" 
+                            placeholder="Type your answer (no word limit)"></textarea>
+                </div>
               {% endif %}
             </div>
           {% endfor %}
@@ -48,4 +62,37 @@
     </div>
   </div>
 </div>
+
+<script>
+// Word count functionality for short answer questions
+document.addEventListener('DOMContentLoaded', function() {
+  const textareas = document.querySelectorAll('textarea[data-word-limit]');
+  
+  textareas.forEach(function(textarea) {
+    const wordLimit = parseInt(textarea.getAttribute('data-word-limit'));
+    const questionId = textarea.name.split('_')[1];
+    const wordCountElement = document.getElementById('word_count_' + questionId);
+    
+    function updateWordCount() {
+      const text = textarea.value.trim();
+      const wordCount = text ? text.split(/\s+/).length : 0;
+      
+      if (wordCountElement) {
+        wordCountElement.textContent = wordCount;
+        
+        if (wordCount > wordLimit) {
+          wordCountElement.style.color = 'red';
+          textarea.style.borderColor = 'red';
+        } else {
+          wordCountElement.style.color = '';
+          textarea.style.borderColor = '';
+        }
+      }
+    }
+    
+    textarea.addEventListener('input', updateWordCount);
+    updateWordCount(); // Initial count
+  });
+});
+</script>
 {% endblock %}

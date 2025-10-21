@@ -53,12 +53,30 @@
                     </div>
                     <div class="mt-2">
                       <div class="small text-muted mb-1">Your answer:</div>
-                      <div class="border rounded-3 p-2 bg-light">{{ a.answer_text or '-' }}</div>
+                      <div class="border rounded-3 p-2 bg-light">
+                        {% if a.question.question_type == 'free_text' %}
+                          {{ a.answer_text or '-' }}
+                        {% elif a.question.question_type in ['multiple_choice', 'true_false'] %}
+                          {% if a.selected_option %}
+                            {{ a.selected_option.option_text }}
+                          {% else %}
+                            -
+                          {% endif %}
+                        {% else %}
+                          {{ a.answer_text or '-' }}
+                        {% endif %}
+                      </div>
                     </div>
-                    {% if a.score is not none %}
+                    {% if grade and grade.is_published and a.score is not none %}
                       <div class="mt-2">
                         <span class="badge bg-info">Score: {{ a.score }} / {{ a.question.max_points }}</span>
                       </div>
+                      {% if a.feedback %}
+                        <div class="mt-2">
+                          <div class="small text-muted mb-1">Instructor Feedback:</div>
+                          <div class="border rounded-3 p-2 bg-info bg-opacity-10">{{ a.feedback }}</div>
+                        </div>
+                      {% endif %}
                     {% endif %}
                   </div>
                 </div>
@@ -67,7 +85,7 @@
           </div>
         {% endif %}
 
-        {% if grade %}
+        {% if grade and grade.is_published %}
           <div class="alert alert-{% if grade.passed %}success{% else %}danger{% endif %} rounded-4">
             <strong>Graded:</strong>
             {{ grade.total_points|round(2) }} / {{ grade.max_points|round(2) }}
@@ -75,6 +93,10 @@
             {% if grade.passed %}<span class="ms-2 badge bg-success">Passed</span>{% else %}<span class="ms-2 badge bg-danger">Not Passed</span>{% endif %}
             <div class="small text-muted mt-1">Graded on: {{ grade.graded_at|kltime }}</div>
             {% if grade.feedback %}<div class="mt-2">{{ grade.feedback }}</div>{% endif %}
+          </div>
+        {% elif grade and not grade.is_published %}
+          <div class="alert alert-info rounded-4">
+            <i class="fas fa-eye-slash me-1"></i> Grades have been submitted but not yet published by your instructor.
           </div>
         {% else %}
           <div class="alert alert-warning rounded-4">

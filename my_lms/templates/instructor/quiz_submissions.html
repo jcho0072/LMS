@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Quiz Submissions - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-10 col-lg-8">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
+        <li class="breadcrumb-item active">Quiz Submissions</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Quiz Submissions</h2>
+      <span class="badge bg-info rounded-pill">{{ lesson.title }}</span>
+    </div>
+
+    <!-- Quiz Info -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0d6efd;">
+      <div class="card-header bg-white border-0">
+        <h5 class="card-title mb-0 fw-semibold text-dark">Quiz Information</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6">
+            <strong>Quiz Title:</strong> {{ lesson.quiz.title }}<br>
+            <strong>Total Questions:</strong> {{ lesson.quiz.questions|length }}
+          </div>
+          <div class="col-md-6">
+            <strong>Total Submissions:</strong> {{ submissions|length }}<br>
+            <strong>Graded:</strong> {{ submissions|selectattr('score', 'ne', none)|list|length }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Submissions List -->
+    <div class="card shadow-sm border-0 rounded-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="card-title mb-0 fw-semibold text-dark">Student Submissions</h5>
+      </div>
+      <div class="card-body">
+        {% if submissions %}
+          <div class="list-group list-group-flush">
+            {% for submission in submissions %}
+              <div class="list-group-item px-0">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div class="me-3 flex-grow-1">
+                    <h6 class="mb-1 fw-semibold text-dark">
+                      {{ submission.student.name }}
+                    </h6>
+                    <div class="text-muted small">
+                      <i class="fas fa-envelope me-1"></i>{{ submission.student.email }}
+                    </div>
+                    <div class="text-muted small">
+                      <i class="fas fa-clock me-1"></i>Submitted: 
+                      {% if submission.submitted_at %}
+                        {{ submission.submitted_at.strftime('%Y-%m-%d %H:%M') }}
+                      {% else %}
+                        Not available
+                      {% endif %}
+                    </div>
+                  </div>
+                  
+                  <div class="text-end">
+                    {% if submission.score is not none %}
+                      <div class="mb-2">
+                        <span class="badge bg-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} rounded-pill fs-6">
+                          {{ "%.1f"|format(submission.score) }}%
+                        </span>
+                      </div>
+                      <div class="text-muted small">Graded</div>
+                    {% else %}
+                      <div class="mb-2">
+                        <span class="badge bg-secondary rounded-pill fs-6">Not Graded</span>
+                      </div>
+                      <div class="text-muted small">Pending</div>
+                    {% endif %}
+                  </div>
+                  
+                  <div class="ms-3">
+                    <a href="{{ url_for('grading.grade_submission', submission_id=submission.id) }}" 
+                       class="btn btn-{% if submission.score is not none %}outline-primary{% else %}primary{% endif %} btn-sm rounded-pill">
+                      <i class="fas fa-{% if submission.score is not none %}edit{% else %}play{% endif %} me-1"></i>
+                      {% if submission.score is not none %}Re-grade{% else %}Grade{% endif %}
+                    </a>
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="text-center py-5">
+            <i class="fas fa-clipboard-list fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">No Submissions Yet</h5>
+            <p class="text-muted">Students haven't submitted this quiz yet.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Back Button -->
+    <div class="d-flex justify-content-end mt-4">
+      <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i> Back to Lesson
+      </a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
