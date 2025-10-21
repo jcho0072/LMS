@@ -1158,7 +1158,7 @@ def register_routes(app):
             # Note: Marker rubric upload is only available during assignment creation
             # To replace marker rubric, delete and recreate the assignment
             
-            lesson.status = 'pending'
+            # Assignment editing doesn't require lesson approval
             db.session.commit()
             flash('Assignment updated.', 'success')
             return redirect(url_for('edit_assignment', assignment_id=a.id))
@@ -1227,7 +1227,7 @@ def register_routes(app):
                                 )
                                 db.session.add(option)
                     
-                    lesson.status = 'pending'
+                    # Assignment question management doesn't require lesson approval
                     db.session.commit()
                     flash('Question added successfully.', 'success')
             
@@ -1236,7 +1236,7 @@ def register_routes(app):
                 question = AssignmentQuestion.query.filter_by(id=question_id, assignment_id=a.id).first()
                 if question:
                     db.session.delete(question)
-                    lesson.status = 'pending'
+                    # Assignment question deletion doesn't require lesson approval
                     db.session.commit()
                     flash('Question deleted successfully.', 'success')
             
@@ -1290,7 +1290,7 @@ def register_routes(app):
                         )
                         db.session.add(option)
             
-            lesson.status = 'pending'
+            # Assignment question editing doesn't require lesson approval
             db.session.commit()
             flash('Question updated successfully.', 'success')
             return redirect(url_for('manage_assignment_questions', assignment_id=a.id))
