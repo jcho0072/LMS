@@ -79,23 +79,37 @@
                   <div class="row">
                     <div class="col-md-6">
                       <label for="score_{{ answer.id }}" class="form-label fw-semibold">Score (0 - {{ answer.question.max_points }}):</label>
-                      <input type="number" 
-                             class="form-control" 
-                             id="score_{{ answer.id }}" 
-                             name="score_{{ answer.id }}" 
-                             value="{{ answer.score or 0 }}" 
-                             min="0" 
-                             max="{{ answer.question.max_points }}" 
-                             step="0.1" 
-                             required>
+                      {% if submission.grade and submission.grade.is_published %}
+                        <div class="form-control-plaintext bg-light border rounded-3 p-2">
+                          <strong>{{ answer.score or 0 }}</strong> / {{ answer.question.max_points }}
+                        </div>
+                        <small class="text-muted">Score is locked - grades have been published</small>
+                      {% else %}
+                        <input type="number" 
+                               class="form-control" 
+                               id="score_{{ answer.id }}" 
+                               name="score_{{ answer.id }}" 
+                               value="{{ answer.score or 0 }}" 
+                               min="0" 
+                               max="{{ answer.question.max_points }}" 
+                               step="0.1" 
+                               required>
+                      {% endif %}
                     </div>
                     <div class="col-md-6">
                       <label for="feedback_{{ answer.id }}" class="form-label fw-semibold">Feedback:</label>
-                      <textarea class="form-control" 
-                                id="feedback_{{ answer.id }}" 
-                                name="feedback_{{ answer.id }}" 
-                                rows="3" 
-                                placeholder="Provide feedback for this answer...">{{ answer.feedback or '' }}</textarea>
+                      {% if submission.grade and submission.grade.is_published %}
+                        <div class="form-control-plaintext bg-light border rounded-3 p-2" style="min-height: 80px;">
+                          {{ answer.feedback or 'No feedback provided' }}
+                        </div>
+                        <small class="text-muted">Feedback is locked - grades have been published</small>
+                      {% else %}
+                        <textarea class="form-control" 
+                                  id="feedback_{{ answer.id }}" 
+                                  name="feedback_{{ answer.id }}" 
+                                  rows="3" 
+                                  placeholder="Provide feedback for this answer...">{{ answer.feedback or '' }}</textarea>
+                      {% endif %}
                     </div>
                   </div>
                 </div>
@@ -111,24 +125,26 @@
             </a>
             
             <div class="d-flex gap-2">
-              <button type="submit" class="btn btn-primary rounded-pill">
-                <i class="fas fa-save me-1"></i> Save Grades
-              </button>
+              {% if submission.grade and submission.grade.is_published %}
+                <button type="button" class="btn btn-secondary rounded-pill" disabled>
+                  <i class="fas fa-lock me-1"></i> Grades Locked (Published)
+                </button>
+              {% else %}
+                <button type="submit" class="btn btn-primary rounded-pill">
+                  <i class="fas fa-save me-1"></i> Save Grades
+                </button>
+              {% endif %}
               
-              {% if submission.grade %}
-                {% if submission.grade.is_published %}
-                  <button type="submit" formaction="{{ url_for('grading.unpublish_assignment_grades', submission_id=submission.id) }}" 
-                          class="btn btn-warning rounded-pill"
-                          onclick="return confirm('Are you sure you want to unpublish these grades? Students will no longer be able to see them.')">
-                    <i class="fas fa-eye-slash me-1"></i> Unpublish Grades
-                  </button>
-                {% else %}
-                  <button type="submit" formaction="{{ url_for('grading.publish_assignment_grades', submission_id=submission.id) }}" 
-                          class="btn btn-success rounded-pill"
-                          onclick="return confirm('Are you sure you want to publish these grades? Students will be able to see them and you won\'t be able to modify them.')">
-                    <i class="fas fa-eye me-1"></i> Publish Grades
-                  </button>
-                {% endif %}
+              {% if submission.grade and not submission.grade.is_published %}
+                <button type="submit" formaction="{{ url_for('grading.publish_assignment_grades', submission_id=submission.id) }}" 
+                        class="btn btn-success rounded-pill"
+                        onclick="return confirm('Are you sure you want to publish these grades? Students will be able to see them and you will NOT be able to modify or unpublish them. This action is PERMANENT.')">
+                  <i class="fas fa-eye me-1"></i> Publish Grades
+                </button>
+              {% elif submission.grade and submission.grade.is_published %}
+                <span class="badge bg-success rounded-pill">
+                  <i class="fas fa-check me-1"></i> Grades Published
+                </span>
               {% endif %}
             </div>
           </div>

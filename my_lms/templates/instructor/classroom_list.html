@@ -42,6 +42,20 @@
                   Created: {{ classroom.created_at.strftime('%Y-%m-%d') if classroom.created_at else '—' }}
                 </small>
               </div>
+              
+              <!-- Lesson Count -->
+              <div class="mb-2">
+                <span class="badge bg-info text-white rounded-pill">
+                  <i class="fas fa-book me-1"></i>{{ classroom.lessons|length }} Lesson{{ 's' if classroom.lessons|length != 1 else '' }}
+                </span>
+              </div>
+              
+              <!-- Course Info -->
+              {% if classroom.course %}
+                <div class="text-muted small">
+                  <i class="fas fa-graduation-cap me-1"></i>{{ classroom.course.title }}
+                </div>
+              {% endif %}
             </div>
 
             <div class="card-footer bg-transparent border-0">

@@ -31,6 +31,11 @@
               <h5 class="mb-0 fw-semibold text-dark">
                 <span class="badge bg-secondary me-2">#{{ lesson.id }}</span>
                 {{ lesson.title }}
+                {% if lesson.is_readonly %}
+                  <span class="badge bg-warning text-dark ms-2">
+                    <i class="fas fa-lock me-1"></i> Read-Only
+                  </span>
+                {% endif %}
               </h5>
               <span class="badge 
                 {% if lesson.status == 'approved' %}bg-success
