@@ -130,7 +130,7 @@ def lesson_completed(course_id: int, student_id: int, lesson: Lesson) -> bool:
     """
     has_quiz = bool(lesson.quiz)
     # Using relationship added in your updated models.py
-    has_assignment = bool(getattr(lesson, "assignment", None))
+    has_assignment = bool(getattr(lesson, "assignment", []))
 
     if has_quiz and not has_assignment:
         return has_passing_quiz_grade(course_id, student_id, lesson.id)
