@@ -687,6 +687,7 @@ class Grade(db.Model):
     # Grades visibility control
     is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
     published_at = db.Column(db.DateTime(timezone=True))
+    is_final = db.Column(db.Boolean, nullable=False, server_default=text("TRUE"))
 
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 

@@ -84,6 +84,18 @@ def _owns_lesson_or_403(lesson_id: int) -> Lesson:
         abort(403)
     return lesson
 
+def _block_if_final_or_readonly(lesson, grade=None):
+    """
+    Return (blocked: bool, response) — if grade is finalized or lesson is read-only.
+    Caller should return the response immediately when blocked.
+    """
+    if getattr(lesson, "is_readonly", False):
+        # 409 Conflict matches your DoD
+        return True, (jsonify({"error": "Lesson is read-only; grade changes are blocked."}), 409)
+    if grade is not None and getattr(grade, "is_final", False):
+        return True, (jsonify({"error": "Grade is finalized and cannot be changed."}), 409)
+    return False, None
+
 
 def _notify_enrollment(student: User, classroom: Classroom):
     """
@@ -1657,6 +1669,11 @@ def register_routes(app):
                 
                 # Check if grade already exists
                 grade = Grade.query.filter_by(quiz_submission_id=submission.id).first()
+
+                # grading endpoint enforcement, cannot edit grades once grading is done
+                blocked, resp = _block_if_final_or_readonly(lesson, grade)
+                if blocked:
+                    return resp
                 
                 if grade:
                     # Update existing grade
@@ -1776,6 +1793,11 @@ def register_routes(app):
                 
                 # Check if grade already exists
                 grade = Grade.query.filter_by(assignment_submission_id=submission.id).first()
+
+                # grading endpoint enforcement, cannot edit grades once grading is done
+                blocked, resp = _block_if_final_or_readonly(lesson, grade)
+                if blocked:
+                    return resp
                 
                 if grade:
                     # Update existing grade
@@ -1822,6 +1844,23 @@ def register_routes(app):
             course=course,
             now=datetime.now()
         )
+    
+
+    @app.post("/instructor/grades/<int:grade_id>/finalize")
+    @login_required
+    def finalize_grade(grade_id):
+        # Instructors only, and must own the lesson
+        grade = Grade.query.get_or_404(grade_id)
+        sub = grade.quiz_submission or grade.assignment_submission
+        if not sub:
+            return jsonify({"error": "Grade has no submission."}), 400
+        lesson = sub.lesson
+
+        if current_user.role != 'instructor' or lesson.instructor_id != current_user.id:
+            return jsonify({"error": "Forbidden"}), 403
+
+        if grade.is_final:
+            return jsonify({"error": "Already finalized."}), 409
 
     # =====================================================================
     # QUIZ MANAGEMENT ROUTES
