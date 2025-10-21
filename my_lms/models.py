@@ -320,6 +320,8 @@ class QuizAnswer(db.Model):
     answer_value = db.Column(db.String(500))
     option_text = db.Column(db.String(500))
     is_correct = db.Column(db.Boolean)
+    score = db.Column(db.Float)
+    feedback = db.Column(db.Text)
 
     submission_id = db.Column(
         db.Integer,
@@ -534,7 +536,7 @@ class AssignmentAnswer(db.Model):
 
     answer_text = db.Column(db.Text)  # student response (short/long text)
     score = db.Column(db.Float)       # manual score per question
-    feedback = db.Column(db.Text)    # instructor feedback for this answer
+    feedback = db.Column(db.Text)     # instructor feedback for this answer
 
     question = db.relationship("AssignmentQuestion", backref=db.backref("answers", lazy=True))
 
