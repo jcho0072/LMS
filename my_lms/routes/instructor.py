@@ -84,18 +84,6 @@ def _owns_lesson_or_403(lesson_id: int) -> Lesson:
         abort(403)
     return lesson
 
-def _block_if_final_or_readonly(lesson, grade=None):
-    """
-    Return (blocked: bool, response) — if grade is finalized or lesson is read-only.
-    Caller should return the response immediately when blocked.
-    """
-    if getattr(lesson, "is_readonly", False):
-        # 409 Conflict matches your DoD
-        return True, (jsonify({"error": "Lesson is read-only; grade changes are blocked."}), 409)
-    if grade is not None and getattr(grade, "is_final", False):
-        return True, (jsonify({"error": "Grade is finalized and cannot be changed."}), 409)
-    return False, None
-
 
 def _notify_enrollment(student: User, classroom: Classroom):
     """
@@ -1324,7 +1312,7 @@ def register_routes(app):
         a = Assignment.query.get_or_404(assignment_id)
         lesson = _owns_lesson_or_403(a.lesson_id)
         db.session.delete(a)
-        lesson.status = 'pending'
+        # Assignment deletion doesn't require lesson approval
         db.session.commit()
         flash('Assignment deleted.', 'info')
         return redirect(url_for('list_or_create_assignments', lesson_id=lesson.id))
@@ -1344,7 +1332,7 @@ def register_routes(app):
         _ = _owns_lesson_or_403(lesson.id)
 
         a.is_published = True
-        lesson.status = 'pending'  # if your workflow requires re-approval on changes, keep or drop this
+        # Assignment publishing doesn't require lesson approval
         db.session.commit()
         flash('Assignment published.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1398,7 +1386,7 @@ def register_routes(app):
                     is_correct=(str(i) in correct_idxs)
                 ))
 
-        lesson.status = 'pending'
+        # Assignment question addition doesn't require lesson approval
         db.session.commit()
         flash('Assignment question added.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1437,7 +1425,7 @@ def register_routes(app):
                         is_correct=(str(i) in correct_idxs)
                     ))
 
-        lesson.status = 'pending'
+        # Assignment question update doesn't require lesson approval
         db.session.commit()
         flash('Assignment question updated.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1451,7 +1439,7 @@ def register_routes(app):
         _ = _owns_lesson_or_403(lesson.id)
 
         db.session.delete(q)
-        lesson.status = 'pending'
+        # Assignment question deletion doesn't require lesson approval
         db.session.commit()
         flash('Assignment question deleted.', 'info')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1490,7 +1478,7 @@ def register_routes(app):
             sort_order=sort,
             is_visible=visible
         )
-        lesson.status = 'pending'
+        # Assignment resource addition doesn't require lesson approval
         db.session.add(res); db.session.commit()
         flash('Resource added.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1520,7 +1508,7 @@ def register_routes(app):
                     return redirect(url_for('manage_assignment', lesson_id=lesson.id))
                 r.file_path = new_path
 
-        lesson.status = 'pending'
+        # Assignment resource update doesn't require lesson approval
         db.session.commit()
         flash('Resource updated.', 'success')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1534,7 +1522,7 @@ def register_routes(app):
         _ = _owns_lesson_or_403(lesson.id)
 
         db.session.delete(r)
-        lesson.status = 'pending'
+        # Assignment resource deletion doesn't require lesson approval
         db.session.commit()
         flash('Resource deleted.', 'info')
         return redirect(url_for('manage_assignment', lesson_id=lesson.id))
@@ -1669,11 +1657,6 @@ def register_routes(app):
                 
                 # Check if grade already exists
                 grade = Grade.query.filter_by(quiz_submission_id=submission.id).first()
-
-                # grading endpoint enforcement, cannot edit grades once grading is done
-                blocked, resp = _block_if_final_or_readonly(lesson, grade)
-                if blocked:
-                    return resp
                 
                 if grade:
                     # Update existing grade
@@ -1793,11 +1776,6 @@ def register_routes(app):
                 
                 # Check if grade already exists
                 grade = Grade.query.filter_by(assignment_submission_id=submission.id).first()
-
-                # grading endpoint enforcement, cannot edit grades once grading is done
-                blocked, resp = _block_if_final_or_readonly(lesson, grade)
-                if blocked:
-                    return resp
                 
                 if grade:
                     # Update existing grade
@@ -1844,23 +1822,6 @@ def register_routes(app):
             course=course,
             now=datetime.now()
         )
-    
-
-    @app.post("/instructor/grades/<int:grade_id>/finalize")
-    @login_required
-    def finalize_grade(grade_id):
-        # Instructors only, and must own the lesson
-        grade = Grade.query.get_or_404(grade_id)
-        sub = grade.quiz_submission or grade.assignment_submission
-        if not sub:
-            return jsonify({"error": "Grade has no submission."}), 400
-        lesson = sub.lesson
-
-        if current_user.role != 'instructor' or lesson.instructor_id != current_user.id:
-            return jsonify({"error": "Forbidden"}), 403
-
-        if grade.is_final:
-            return jsonify({"error": "Already finalized."}), 409
 
     # =====================================================================
     # QUIZ MANAGEMENT ROUTES
