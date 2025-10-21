@@ -196,68 +196,117 @@
         {% endif %}
 
         <!-- =========================
-             ASSIGNMENT SECTION
+             ASSIGNMENTS SECTION
              ========================= -->
-        {% if lesson.assignment %}
+        {% if lesson.assignments %}
           <div class="mb-4">
             <h5 class="fw-semibold text-dark">
-              <i class="fas fa-file-alt me-2 text-info"></i> Assignment
+              <i class="fas fa-file-alt me-2 text-info"></i> Assignments ({{ lesson.assignments|length }})
             </h5>
-            <div class="card shadow-sm border-0 rounded-4" style="border-top:3px solid #17a2b8;">
-              <div class="card-header bg-white border-0">
-                <h6 class="card-title mb-0 fw-semibold text-dark">Manual Marking</h6>
-              </div>
-              <div class="card-body">
-                {% if lesson.assignment.description %}
-                  <p class="text-muted">{{ lesson.assignment.description }}</p>
-                {% endif %}
-
-                {% set asg_submission = lesson.assignment_submissions
-                  |selectattr('student_id','equalto',current_user.id)
-                  |first %}
-
-                {% if asg_submission %}
-                  {% set a_grade = asg_submission.grade %}
-                  {% if a_grade %}
-                    <div class="alert alert-{% if a_grade.passed %}success{% else %}danger{% endif %} rounded-4">
-                      <strong>Graded:</strong>
-                      {{ a_grade.total_points|round(2) }} / {{ a_grade.max_points|round(2) }}
-                      ({{ a_grade.percent|round(2) }}%)
-                      {% if a_grade.passed %}
-                        <span class="ms-2 badge bg-success">Passed</span>
-                      {% else %}
-                        <span class="ms-2 badge bg-danger">Not Passed</span>
-                      {% endif %}
-                      <div class="small text-muted mt-1">Graded on: {{ a_grade.graded_at|kltime }}</div>
-                      {% if a_grade.feedback %}<div class="mt-2">{{ a_grade.feedback }}</div>{% endif %}
-                    </div>
-                  {% else %}
-                    <div class="alert alert-warning rounded-4">
-                      <i class="fas fa-hourglass-half me-1"></i>
-                      Submitted — <strong>awaiting manual grading</strong>.
-                      <div class="small text-muted mt-1">Submitted on: {{ asg_submission.submitted_at|kltime }}</div>
+            
+            {% for assignment in lesson.assignments %}
+              <div class="card shadow-sm border-0 rounded-4 mb-3" style="border-top:3px solid #17a2b8;">
+                <div class="card-header bg-white border-0">
+                  <h6 class="card-title mb-0 fw-semibold text-dark">Assignment #{{ assignment.id }}</h6>
+                </div>
+                <div class="card-body">
+                  {% if assignment.instructional_notes %}
+                    <div class="mb-3">
+                      <h6 class="fw-semibold text-dark mb-2">Instructions</h6>
+                      <div class="text-muted">{{ assignment.instructional_notes }}</div>
                     </div>
                   {% endif %}
 
-                  <a href="{{ url_for('view_assignment_submission', submission_id=asg_submission.id) }}"
-                     class="btn btn-outline-info rounded-pill shadow text-dark">
-                    <i class="fas fa-file-alt me-1"></i> View Submission
-                  </a>
-
-                {% else %}
-                  {% if lesson.deadline and lesson.deadline < now %}
-                    <div class="alert alert-danger rounded-4">
-                      <i class="fas fa-exclamation-circle me-1"></i> This assignment is past the deadline.
+                  {% if assignment.resources %}
+                    <div class="mb-3">
+                      <h6 class="fw-semibold text-dark mb-2">Reading Materials</h6>
+                      <div class="list-group list-group-flush">
+                        {% for resource in assignment.resources %}
+                          {% if resource.is_visible %}
+                            <div class="list-group-item px-0 py-2">
+                              <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                  {% if resource.resource_type == 'file' %}
+                                    <i class="fas fa-file-pdf me-2 text-danger"></i>
+                                    <span class="fw-semibold">{{ resource.title or 'Reading List' }}</span>
+                                    <div class="text-muted small">{{ resource.file_path }}</div>
+                                  {% elif resource.resource_type == 'link' %}
+                                    <i class="fas fa-link me-2 text-primary"></i>
+                                    <span class="fw-semibold">{{ resource.title or 'Link' }}</span>
+                                    <div class="text-muted small">{{ resource.url[:50] }}{% if resource.url|length > 50 %}...{% endif %}</div>
+                                  {% else %}
+                                    <i class="fas fa-sticky-note me-2 text-info"></i>
+                                    <span class="fw-semibold">{{ resource.title or 'Note' }}</span>
+                                    <div class="text-muted small">{{ resource.body[:50] }}{% if resource.body|length > 50 %}...{% endif %}</div>
+                                  {% endif %}
+                                </div>
+                                {% if resource.resource_type == 'file' %}
+                                <a href="{{ url_for('download_file', filename=resource.file_path) }}" 
+                                   class="btn btn-outline-primary btn-sm rounded-pill">
+                                  <i class="fas fa-download me-1"></i>Download
+                                </a>
+                                {% elif resource.resource_type == 'link' %}
+                                <a href="{{ resource.url }}" target="_blank" 
+                                   class="btn btn-outline-primary btn-sm rounded-pill">
+                                  <i class="fas fa-external-link-alt me-1"></i>Open
+                                </a>
+                                {% endif %}
+                              </div>
+                            </div>
+                          {% endif %}
+                        {% endfor %}
+                      </div>
                     </div>
-                  {% else %}
-                    <a href="{{ url_for('view_assignment', lesson_id=lesson.id) }}"
-                       class="btn btn-outline-success rounded-pill shadow text-dark">
-                      <i class="fas fa-pencil-alt me-1"></i> Submit Assignment
+                  {% endif %}
+
+                  {% set asg_submission = lesson.assignment_submissions
+                    |selectattr('assignment_id','equalto',assignment.id)
+                    |selectattr('student_id','equalto',current_user.id)
+                    |first %}
+
+                  {% if asg_submission %}
+                    {% set a_grade = asg_submission.grade %}
+                    {% if a_grade %}
+                      <div class="alert alert-{% if a_grade.passed %}success{% else %}danger{% endif %} rounded-4">
+                        <strong>Graded:</strong>
+                        {{ a_grade.total_points|round(2) }} / {{ a_grade.max_points|round(2) }}
+                        ({{ a_grade.percent|round(2) }}%)
+                        {% if a_grade.passed %}
+                          <span class="ms-2 badge bg-success">Passed</span>
+                        {% else %}
+                          <span class="ms-2 badge bg-danger">Not Passed</span>
+                        {% endif %}
+                        <div class="small text-muted mt-1">Graded on: {{ a_grade.graded_at|kltime }}</div>
+                        {% if a_grade.feedback %}<div class="mt-2">{{ a_grade.feedback }}</div>{% endif %}
+                      </div>
+                    {% else %}
+                      <div class="alert alert-warning rounded-4">
+                        <i class="fas fa-hourglass-half me-1"></i>
+                        Submitted — <strong>awaiting manual grading</strong>.
+                        <div class="small text-muted mt-1">Submitted on: {{ asg_submission.submitted_at|kltime }}</div>
+                      </div>
+                    {% endif %}
+
+                    <a href="{{ url_for('view_assignment_submission', submission_id=asg_submission.id) }}"
+                       class="btn btn-outline-info rounded-pill shadow text-dark">
+                      <i class="fas fa-file-alt me-1"></i> View Submission
                     </a>
+
+                  {% else %}
+                    {% if lesson.deadline and lesson.deadline < now %}
+                      <div class="alert alert-danger rounded-4">
+                        <i class="fas fa-exclamation-circle me-1"></i> This assignment is past the deadline.
+                      </div>
+                    {% else %}
+                      <a href="{{ url_for('view_assignment', lesson_id=lesson.id) }}"
+                         class="btn btn-outline-success rounded-pill shadow text-dark">
+                        <i class="fas fa-pencil-alt me-1"></i> Submit Assignment
+                      </a>
+                    {% endif %}
                   {% endif %}
-                {% endif %}
+                </div>
               </div>
-            </div>
+            {% endfor %}
           </div>
         {% endif %}
 

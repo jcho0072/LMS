@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Assignment – {{ lesson.title }}{% endblock %}
+{% block title %}Assignments – {{ lesson.title }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -12,82 +12,88 @@
         <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
         <li class="breadcrumb-item"><a href="{{ url_for('student_my_courses') }}">My Courses</a></li>
         <li class="breadcrumb-item"><a href="{{ url_for('view_course_lessons', course_id=course_id) }}">Lessons</a></li>
-        <li class="breadcrumb-item active">Assignment</li>
+        <li class="breadcrumb-item active">Assignments</li>
       </ol>
     </nav>
 
-    <div class="card shadow-sm border-0 rounded-4">
-      <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
-        <h4 class="mb-0 fw-semibold text-dark">{{ lesson.title }} — Assignment</h4>
+    {% if deadline_passed %}
+      <div class="alert alert-warning rounded-4 mb-3">
+        <i class="fas fa-exclamation-triangle me-1"></i> Deadline has passed. New submissions may be blocked.
       </div>
+    {% endif %}
 
-      <div class="card-body">
-        {% if assignment.description %}
-          <div class="mb-3">
-            <h6 class="fw-semibold text-dark mb-2">Instructions</h6>
-            <div class="text-muted">{{ assignment.description }}</div>
+    {% if assignments %}
+      {% for a in assignments %}
+        {% set item = (assignments_data|selectattr('assignment', 'equalto', a)|list|first) %}
+        <div class="card shadow-sm border-0 rounded-4 mb-4">
+          <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+            <h5 class="mb-0 fw-semibold text-dark">Assignment #{{ a.id }}</h5>
           </div>
-        {% endif %}
-
-        {% if lesson.deadline %}
-          <div class="mb-3">
-            <span class="badge bg-{% if lesson.deadline < now %}danger{% else %}warning text-dark{% endif %}">
-              Deadline: {{ lesson.deadline|kltime }}
-              {% if lesson.deadline < now %}(Past Due){% endif %}
-            </span>
-          </div>
-        {% endif %}
-
-        {% if lesson.deadline and lesson.deadline < now %}
-          <div class="alert alert-danger rounded-4">
-            <i class="fas fa-exclamation-triangle me-1"></i> Submission closed.
-          </div>
-        {% else %}
-          <form action="{{ url_for('submit_assignment', lesson_id=lesson.id, course_id=course_id) }}"
-                method="post" enctype="multipart/form-data" class="vstack gap-4">
-
-            {% if assignment.allow_file %}
-              <div>
-                <label class="form-label fw-semibold">Upload file (optional unless your instructor requires it)</label>
-                <input class="form-control" type="file" name="file_upload">
-                <div class="form-text">Accepted: PDF, DOCX, ZIP (validated server-side).</div>
+          <div class="card-body">
+            {% if a.description %}
+              <div class="mb-3">
+                <h6 class="fw-semibold text-dark mb-2">Instructions</h6>
+                <div class="text-muted">{{ a.description }}</div>
               </div>
             {% endif %}
 
-            {% if assignment.questions %}
-              <div>
-                <h6 class="fw-semibold text-dark mb-2">Short-answer questions</h6>
-                <div class="vstack gap-3">
-                  {% for q in assignment.questions %}
-                    <div class="card border-0 shadow-sm rounded-4">
-                      <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start">
-                          <span class="fw-semibold">Q{{ loop.index }}. {{ q.prompt }}</span>
-                          <span class="badge bg-light text-dark border">Max {{ q.max_points }}</span>
+            {% if item and item.resources and item.resources|length %}
+              <h6 class="fw-semibold text-dark">Resources</h6>
+              <ul>
+                {% for r in item.resources %}
+                  <li>
+                    {% if r.resource_type == 'note' %}
+                      {{ r.title or 'Note' }} – {{ r.body }}
+                    {% elif r.resource_type == 'link' %}
+                      <a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title or r.url }}</a>
+                    {% elif r.resource_type == 'file' %}
+                      <a href="{{ url_for('student_download_assignment_resource', resource_id=r.id) }}">{{ r.title or 'File' }}</a>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+
+            {% if item and item.existing_submission %}
+              <div class="alert alert-info rounded-4">
+                You have submitted this assignment.
+                {% if item.graded %} Grade: {{ item.grade.percent }}% {% else %} Awaiting grading. {% endif %}
+              </div>
+              <a class="btn btn-outline-primary rounded-pill" href="{{ url_for('view_assignment_submission', submission_id=item.existing_submission.id) }}">View submission</a>
+            {% else %}
+              <form method="POST" action="{{ url_for('submit_assignment_multi', lesson_id=lesson.id, assignment_id=a.id) }}" enctype="multipart/form-data">
+                {% for q in a.questions or [] %}
+                  <div class="mb-3">
+                    <label class="form-label">Q{{ loop.index }}. {{ q.prompt }}</label>
+                    {% if q.question_type in ('multiple_choice', 'true_false') %}
+                      {% for opt in q.options or [] %}
+                        <div class="form-check">
+                          <input class="form-check-input" type="radio" name="asg_q_{{ q.id }}" id="opt_{{ q.id }}_{{ opt.id }}" value="{{ opt.id }}">
+                          <label class="form-check-label" for="opt_{{ q.id }}_{{ opt.id }}">{{ opt.option_text }}</label>
                         </div>
-                        <textarea class="form-control mt-2" rows="3"
-                                  name="saq_answer_{{ q.id }}"
-                                  placeholder="Your answer"></textarea>
-                      </div>
-                    </div>
-                  {% endfor %}
-                </div>
-              </div>
+                      {% endfor %}
+                    {% else %}
+                      <textarea class="form-control" name="asg_q_{{ q.id }}" rows="3"></textarea>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+                {% if a.allow_file %}
+                  <div class="mb-3">
+                    <label class="form-label">Upload file (optional)</label>
+                    <input class="form-control" type="file" name="assignment_file">
+                  </div>
+                {% endif %}
+                <button class="btn btn-primary rounded-pill" type="submit">Submit</button>
+              </form>
             {% endif %}
-
-            <div class="d-flex justify-content-end gap-2">
-              <a href="{{ url_for('student_view_lesson', lesson_id=lesson.id) }}"
-                 class="btn btn-outline-secondary rounded-pill">
-                Cancel
-              </a>
-              <button type="submit" class="btn btn-success rounded-pill">
-                <i class="fas fa-paper-plane me-1"></i> Submit Assignment
-              </button>
-            </div>
-          </form>
-        {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-body text-muted">No assignments for this lesson.</div>
       </div>
-    </div>
+    {% endif %}
 
     <div class="card shadow-sm border-0 rounded-4 mt-3">
       <div class="card-body text-center">

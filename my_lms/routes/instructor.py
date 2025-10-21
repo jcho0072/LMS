@@ -1,7 +1,9 @@
-from flask import render_template, redirect, url_for, flash, request, abort
+from flask import render_template, redirect, url_for, flash, request, abort, current_app
 from flask_login import login_required, current_user
 from datetime import datetime
 import pytz
+import os
+from werkzeug.utils import secure_filename
 from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion, 
                    QuizOption, db, QuizAnswer, QuizSubmission, CourseLesson, 
                    Classroom, ClassroomEnrollment, Notification, Rubric, 
@@ -10,6 +12,15 @@ from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion,
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
 from flask import jsonify, abort
+
+def _allowed_file(filename):
+    """Check if file extension is allowed"""
+    ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'txt', 'png', 'jpg', 'jpeg', 'gif'}
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def _secure_filename(filename):
+    """Generate secure filename"""
+    return secure_filename(filename)
 
 def parse_deadline_with_timezone(deadline_str):
     """
@@ -702,11 +713,7 @@ def register_routes(app):
             has_video = request.form.get('has_video') == 'on'
             has_file = request.form.get('has_file') == 'on'
             has_quiz = request.form.get('has_quiz') == 'on'
-            has_assignment = request.form.get('has_assignment') == 'on'
-            assignment_description = (request.form.get('assignment_description', '').strip()
-            if has_assignment else None)
-            assignment_allow_file = (request.form.get('assignment_allow_file') == 'on'
-                if has_assignment else False)
+            # assignments are managed separately now (not part of lesson creation form)
             content = request.form.get('content', '').strip() if has_text else None
             video_url = request.form.get('video_url', '').strip() if has_video else None
             quiz_title = request.form.get('quiz_title', '').strip() if has_quiz else None
@@ -722,7 +729,7 @@ def register_routes(app):
                 flash('Lesson description is required.', 'danger')
                 errors = True
             
-            if not (has_text or has_video or has_file or has_quiz or has_assignment):
+            if not (has_text or has_video or has_file or has_quiz):
                 flash('Please select at least one content type for the lesson.', 'danger')
                 errors = True
             
@@ -778,8 +785,6 @@ def register_routes(app):
                     'has_video': has_video,
                     'has_file': has_file,
                     'has_quiz': has_quiz,
-                    'has_assignment': has_assignment,
-                    'assignment_description': assignment_description,'assignment_allow_file': assignment_allow_file,
                     'content': content,
                     'video_url': video_url,
                     'quiz_title': quiz_title,
@@ -811,15 +816,6 @@ def register_routes(app):
                             lesson_id=new_lesson.id)
                 db.session.add(quiz)
             
-            # Create assignment if needed
-            if has_assignment:
-                assignment = Assignment(
-                    lesson_id=new_lesson.id,
-                    description=assignment_description or '',
-                    allow_file=assignment_allow_file
-                )
-                db.session.add(assignment)
-
             db.session.commit()
             
             # If quiz was created, redirect to manage quiz questions
@@ -854,7 +850,7 @@ def register_routes(app):
             has_video      = request.form.get('has_video') == 'on'
             has_file       = request.form.get('has_file') == 'on'
             has_quiz       = request.form.get('has_quiz') == 'on'
-            has_assignment = request.form.get('has_assignment') == 'on'
+            # assignments handled separately
 
             # -------------------- Read fields -------------------
             title        = (request.form.get('title') or '').strip()
@@ -867,14 +863,7 @@ def register_routes(app):
             quiz_title      = (request.form.get('quiz_title') or '').strip() if has_quiz else None
             quiz_description= (request.form.get('quiz_description') or '').strip() if has_quiz else None
 
-            assignment_description = (
-                (request.form.get('assignment_description') or '').strip()
-                if has_assignment else None
-            )
-            assignment_allow_file = (
-                request.form.get('assignment_allow_file') == 'on'
-                if has_assignment else False
-            )
+            # no assignment meta in lesson form
 
             # -------------------- Validate ----------------------
             errors = False
@@ -884,7 +873,7 @@ def register_routes(app):
                 flash('Lesson description is required.', 'danger'); errors = True
 
             # Include assignment in the at-least-one check
-            if not (has_text or has_video or has_file or has_quiz or has_assignment):
+            if not (has_text or has_video or has_file or has_quiz):
                 flash('Please select at least one content type for the lesson.', 'danger'); errors = True
 
             if has_text and not content:
@@ -928,9 +917,6 @@ def register_routes(app):
                     has_video=has_video,
                     has_file=has_file,
                     has_quiz=has_quiz,
-                    has_assignment=has_assignment,
-                    assignment_description=assignment_description,
-                    assignment_allow_file=assignment_allow_file,
                     content=content,
                     video_url=video_url,
                     quiz_title=quiz_title,
@@ -972,20 +958,7 @@ def register_routes(app):
                     QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).delete()
                     db.session.delete(lesson.quiz)
 
-            # -------------------- Assignment --------------------
-            if has_assignment:
-                if not getattr(lesson, 'assignment', None):
-                    db.session.add(Assignment(
-                        lesson_id=lesson.id,
-                        description=assignment_description or '',
-                        allow_file=assignment_allow_file
-                    ))
-                else:
-                    lesson.assignment.description = assignment_description or ''
-                    lesson.assignment.allow_file = assignment_allow_file
-            else:
-                if getattr(lesson, 'assignment', None):
-                    db.session.delete(lesson.assignment)
+            # assignments are managed in dedicated pages; nothing to do here
 
             db.session.commit()
 
@@ -1019,9 +992,7 @@ def register_routes(app):
             has_video=bool(lesson.video_url),
             has_file=bool(lesson.file_path),
             has_quiz=bool(lesson.quiz),
-            has_assignment=bool(getattr(lesson, 'assignment', None)),
-            assignment_description=getattr(getattr(lesson, 'assignment', None), 'description', ''),
-            assignment_allow_file=getattr(getattr(lesson, 'assignment', None), 'allow_file', False),
+            # assignment creation/management moved to dedicated pages
         )
 
     @app.route('/instructor/lessons/<int:lesson_id>/delete', methods=['POST'])
@@ -1081,50 +1052,111 @@ def register_routes(app):
     # Assignment Management ROUTES (Unified View)
     # =====================================================================
 
-    @app.route('/instructor/lessons/<int:lesson_id>/assignment', methods=['GET', 'POST'])
+    @app.route('/instructor/lessons/<int:lesson_id>/assignments', methods=['GET', 'POST'])
     @login_required
-    def manage_assignment(lesson_id):
+    def list_or_create_assignments(lesson_id):
         lesson = _owns_lesson_or_403(lesson_id)
 
-        # Ensure an assignment exists (created earlier in create/edit lesson)
-        if not getattr(lesson, 'assignment', None):
-            # create a blank assignment if instructor toggled it on elsewhere
-            a = Assignment(lesson_id=lesson.id, description='', allow_file=True)
-            db.session.add(a); db.session.commit()
+        if request.method == 'POST':
+            # Create a new assignment for this lesson
+            instructional_notes = (request.form.get('instructional_notes') or '').strip()
+            allow_file = request.form.get('allow_file') == 'on'
+            is_published = request.form.get('is_published') == 'on'
+            
+            a = Assignment(
+                lesson_id=lesson.id, 
+                description=instructional_notes,  # Use instructional_notes as description
+                instructional_notes=instructional_notes,
+                allow_file=allow_file,
+                is_published=is_published
+            )
+            # editing content should set lesson to pending
+            lesson.status = 'pending'
+            db.session.add(a)
+            db.session.commit()
+            
+            # Handle reading list file upload
+            if 'reading_list_file' in request.files:
+                file = request.files['reading_list_file']
+                if file and file.filename and file.filename != '':
+                    if file and _allowed_file(file.filename):
+                        filename = _secure_filename(file.filename)
+                        file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
+                        file.save(file_path)
+                        
+                        # Create resource entry for reading list
+                        resource = AssignmentResource(
+                            assignment_id=a.id,
+                            resource_type='file',
+                            title='Reading List',
+                            file_path=filename,
+                            sort_order=0
+                        )
+                        db.session.add(resource)
+                        db.session.commit()
+            
+            flash('Assignment created.', 'success')
+            return redirect(url_for('list_or_create_assignments', lesson_id=lesson.id))
 
-        assignment = lesson.assignment
+        assignments = getattr(lesson, 'assignments', [])
+        return render_template(
+            'instructor/manage_assignments.html',
+            lesson=lesson,
+            assignments=assignments,
+            now=datetime.now()
+        )
+
+    @app.route('/instructor/assignments/<int:assignment_id>', methods=['GET', 'POST'])
+    @login_required
+    def edit_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = _owns_lesson_or_403(a.lesson_id)
 
         if request.method == 'POST':
-            # Update meta (description, allow_file, publish)
-            assignment.description = (request.form.get('description') or '').strip()
-            assignment.allow_file = request.form.get('allow_file') == 'on'
-
-            # Optional publish toggle if you added is_published field
+            instructional_notes = (request.form.get('instructional_notes') or '').strip()
+            a.description = instructional_notes  # Use instructional_notes as description
+            a.instructional_notes = instructional_notes
+            a.allow_file = request.form.get('allow_file') == 'on'
             if 'is_published' in request.form:
-                assignment.is_published = request.form.get('is_published') == 'on'
-
-            # Editing content should set lesson back to pending
+                a.is_published = request.form.get('is_published') == 'on'
             lesson.status = 'pending'
             db.session.commit()
-            flash('Assignment updated. Lesson status reset to pending for approval.', 'success')
-            return redirect(url_for('manage_assignment', lesson_id=lesson.id))
+            flash('Assignment updated.', 'success')
+            return redirect(url_for('edit_assignment', assignment_id=a.id))
 
-        # GET: render with resources + questions
-        resources = getattr(assignment, 'resources', [])
+        resources = getattr(a, 'resources', [])
         questions = (
             AssignmentQuestion.query
-            .filter_by(assignment_id=assignment.id)
+            .filter_by(assignment_id=a.id)
             .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
             .all()
         )
         return render_template(
             'instructor/manage_assignment.html',
             lesson=lesson,
-            assignment=assignment,
+            assignment=a,
             resources=resources,
             questions=questions,
             now=datetime.now()
         )
+
+    @app.post('/instructor/assignments/<int:assignment_id>/delete')
+    @login_required
+    def delete_assignment(assignment_id):
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = _owns_lesson_or_403(a.lesson_id)
+        db.session.delete(a)
+        lesson.status = 'pending'
+        db.session.commit()
+        flash('Assignment deleted.', 'info')
+        return redirect(url_for('list_or_create_assignments', lesson_id=lesson.id))
+
+    @app.route('/instructor/lessons/<int:lesson_id>/assignment', methods=['GET'])
+    @login_required
+    def manage_assignment(lesson_id):
+        # Backward-compat: redirect to list view
+        _ = _owns_lesson_or_403(lesson_id)
+        return redirect(url_for('list_or_create_assignments', lesson_id=lesson_id))
     
     @app.post('/instructor/assignments/<int:assignment_id>/publish')
     @login_required

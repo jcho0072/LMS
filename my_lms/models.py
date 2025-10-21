@@ -156,12 +156,23 @@ class Lesson(db.Model):
 
     instructor = db.relationship("User", backref=db.backref("lessons_created", lazy=True))
 
-    # One-to-one convenience relationships
+    # One-to-one convenience relationships (quiz, rubric)
     quiz = db.relationship("Quiz", backref="lesson", uselist=False, cascade="all, delete-orphan")
     rubric = db.relationship("Rubric", back_populates="lesson", uselist=False)
-    assignment = db.relationship(
-        "Assignment", back_populates="lesson", uselist=False, cascade="all, delete-orphan"
+
+    # One-to-many: a lesson can have zero or more assignments
+    assignments = db.relationship(
+        "Assignment",
+        back_populates="lesson",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="Assignment.created_at.asc()",
     )
+
+    @property
+    def assignment(self):
+        """Backward-compat: return the first assignment if present (else None)."""
+        return self.assignments[0] if getattr(self, "assignments", None) else None
 
     __table_args__ = (
         CheckConstraint("credits BETWEEN 1 AND 6", name="ck_lesson_credits_range"),
@@ -350,11 +361,12 @@ class Assignment(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     lesson_id = db.Column(
-        db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+        db.Integer, db.ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    lesson = db.relationship("Lesson", back_populates="assignment")
+    lesson = db.relationship("Lesson", back_populates="assignments")
 
     description = db.Column(db.Text)                # instructions for students
+    instructional_notes = db.Column(db.Text)       # instructor notes (not visible to students)
     allow_file = db.Column(db.Boolean, default=True)
     grading_mode = db.Column(db.String(20), default="manual")  # 'manual' enforced
 

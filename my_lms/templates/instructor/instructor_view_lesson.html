@@ -180,35 +180,35 @@
         <!-- =========================
              ASSIGNMENT SECTION
              ========================= -->
-        {% if lesson.assignment %}
+        {% if lesson.assignments %}
           <div class="mb-4">
             <h5 class="fw-semibold text-dark">
-              <i class="fas fa-file-alt me-2 text-info"></i> Assignment
+              <i class="fas fa-file-alt me-2 text-info"></i> Assignments
             </h5>
             <div class="card shadow-sm border-0 rounded-4" style="border-top:3px solid #17a2b8;">
               <div class="card-header bg-white border-0">
-                <h6 class="card-title mb-0 fw-semibold text-dark">Assignment Details</h6>
+                <h6 class="card-title mb-0 fw-semibold text-dark">Assignment List</h6>
               </div>
               <div class="card-body">
-                <!-- Assignment Description -->
-                <div class="mb-3">
-                  <h6 class="fw-semibold text-dark">Description:</h6>
-                  <p class="text-muted">{{ lesson.assignment.description or 'No description provided.' }}</p>
+                {% for a in lesson.assignments %}
+                  <div class="border rounded-3 p-3 mb-2">
+                    <div class="d-flex justify-content-between align-items-start">
+                      <div class="me-3">
+                        <div class="fw-semibold">Assignment #{{ a.id }}</div>
+                        <div class="text-muted small">{{ a.description[:160] }}{% if a.description and a.description|length>160 %}...{% endif %}</div>
+                        <span class="badge bg-{% if a.is_published %}success{% else %}secondary{% endif %} mt-1">
+                          {% if a.is_published %}Published{% else %}Unpublished{% endif %}
+                        </span>
+                      </div>
+                      <a href="{{ url_for('edit_assignment', assignment_id=a.id) }}" class="btn btn-outline-primary btn-sm rounded-pill">Manage</a>
+                    </div>
+                  </div>
+                {% else %}
+                  <div class="text-muted">No assignments yet.</div>
+                {% endfor %}
+                <div class="mt-3">
+                  <a href="{{ url_for('list_or_create_assignments', lesson_id=lesson.id) }}" class="btn btn-primary rounded-pill">Add / Manage Assignments</a>
                 </div>
-                
-                <!-- Assignment Settings -->
-                <div class="mb-3">
-                  <h6 class="fw-semibold text-dark">Settings:</h6>
-                  <span class="badge bg-{% if lesson.assignment.allow_file %}success{% else %}secondary{% endif %} me-2">
-                    <i class="fas fa-{% if lesson.assignment.allow_file %}check{% else %}times{% endif %} me-1"></i>
-                    File Upload: {% if lesson.assignment.allow_file %}Enabled{% else %}Disabled{% endif %}
-                  </span>
-                </div>
-
-                <p class="mb-0">
-                  <strong>Submissions:</strong> 
-                  <span class="badge bg-info text-dark">{{ assignment_submissions|length }}</span>
-                </p>
               </div>
             </div>
           </div>
@@ -321,6 +321,10 @@
           <a href="{{ url_for('edit_lesson', lesson_id=lesson.id) }}"
              class="btn btn-outline-primary rounded-pill shadow text-dark">
             <i class="fas fa-edit me-1"></i> Edit Lesson
+          </a>
+          <a href="{{ url_for('list_or_create_assignments', lesson_id=lesson.id) }}"
+             class="btn btn-outline-info rounded-pill shadow text-dark">
+            <i class="fas fa-tasks me-1"></i> Manage Assignments
           </a>
         </div>
       </div>

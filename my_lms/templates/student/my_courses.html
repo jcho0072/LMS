@@ -99,13 +99,6 @@
             <div class="card-footer bg-transparent border-0">
               <div class="d-grid gap-2">
                 {% if has_access %}
-                <a href="{{ url_for('view_course_lessons', course_id=course.id) }}"
-                   class="btn btn-outline-primary btn-sm rounded-pill shadow text-dark">
-                  <i class="fas fa-book-open me-1"></i> View Lessons
-                  {% if approved_lessons_count > 0 %}
-                    <span class="badge bg-primary ms-1">{{ approved_lessons_count }}</span>
-                  {% endif %}
-                </a>
                 <a href="{{ url_for('student_view_classroom', classroom_id=classroom.id) }}"
                    class="btn btn-outline-info btn-sm rounded-pill shadow text-dark">
                   <i class="fas fa-chalkboard-teacher me-1"></i> View Classroom

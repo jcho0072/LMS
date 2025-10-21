@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Manage Assignments – {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0">Assignments for: {{ lesson.title }}</h4>
+    <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary rounded-pill">Back to Lesson</a>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-5">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+          <h5 class="mb-0 fw-semibold">Create Assignment</h5>
+        </div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('list_or_create_assignments', lesson_id=lesson.id) }}" enctype="multipart/form-data">
+            <div class="mb-3">
+              <label class="form-label">Instructional Notes</label>
+              <textarea class="form-control" name="instructional_notes" rows="4" placeholder="Assignment instructions and notes for students..."></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Reading List File</label>
+              <input type="file" class="form-control" name="reading_list_file" accept=".pdf,.doc,.docx,.txt">
+              <div class="form-text">Upload a reading list or reference materials (PDF, DOC, DOCX, TXT)</div>
+            </div>
+            <div class="row">
+              <div class="col-md-6">
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" id="allow_file" name="allow_file">
+                  <label class="form-check-label" for="allow_file">Allow students to upload files</label>
+                  <div class="form-text small">Students can submit files (PDF, images, documents, etc.)</div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" id="is_published" name="is_published">
+                  <label class="form-check-label" for="is_published">Published (visible to students)</label>
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-primary rounded-pill" type="submit">Create Assignment</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #0d6efd;">
+          <h5 class="mb-0 fw-semibold">Existing Assignments ({{ assignments|length }})</h5>
+        </div>
+        <div class="card-body">
+          {% if assignments %}
+            <div class="list-group list-group-flush">
+              {% for a in assignments %}
+                <div class="list-group-item d-flex justify-content-between align-items-center">
+                  <div class="me-3 flex-grow-1">
+                    <div class="fw-semibold">Assignment #{{ a.id }}</div>
+                    {% if a.instructional_notes %}
+                    <div class="text-muted small mb-1">{{ a.instructional_notes[:120] }}{% if a.instructional_notes|length > 120 %}...{% endif %}</div>
+                    <div class="text-info small">
+                      <i class="fas fa-sticky-note me-1"></i>Has instructional notes
+                    </div>
+                    {% else %}
+                    <div class="text-muted small mb-1">No instructional notes</div>
+                    {% endif %}
+                    {% if a.resources %}
+                    <div class="text-success small">
+                      <i class="fas fa-file me-1"></i>{{ a.resources|length }} resource(s)
+                    </div>
+                    {% endif %}
+                    <div class="small">
+                      <span class="badge {% if a.is_published %}bg-success{% else %}bg-warning{% endif %} rounded-pill">
+                        {% if a.is_published %}Published{% else %}Draft{% endif %}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <a class="btn btn-outline-primary btn-sm rounded-pill" href="{{ url_for('edit_assignment', assignment_id=a.id) }}">Edit</a>
+                    <form method="POST" action="{{ url_for('delete_assignment', assignment_id=a.id) }}" onsubmit="return confirm('Delete this assignment?');">
+                      <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">Delete</button>
+                    </form>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="text-muted">No assignments yet.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
