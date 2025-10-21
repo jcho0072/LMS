@@ -855,28 +855,6 @@ def register_routes(app):
         flash("Assignment submitted successfully! Awaiting instructor grading.", "success")
         return redirect(url_for("view_assignment_submission", submission_id=sub.id))
     
-    
-    @app.get("/student/resources/<int:resource_id>/download")
-    @login_required
-    def student_download_assignment_resource(resource_id):
-        r = AssignmentResource.query.get_or_404(resource_id)
-        a = r.assignment
-
-        # must be visible and assignment published
-        if not a.is_published or not r.is_visible:
-            abort(403)
-
-        # (Optional) ensure user is enrolled in a course containing this lesson
-        # If you want stricter access, check CourseLesson -> CourseEnrollment here.
-
-        if r.resource_type != "file" or not r.file_path:
-            abort(404)
-
-        p = Path(r.file_path).resolve()
-        # Serve from its directory with the filename; protects against path tricks
-        return send_from_directory(directory=str(p.parent), path=p.name, as_attachment=True)
-
-
     @app.route("/student/assignments/submissions/<int:submission_id>")
     @login_required
     def view_assignment_submission(submission_id):
@@ -921,6 +899,31 @@ def register_routes(app):
             answers=answers,
             questions=questions,
         )
+
+    @app.get("/student/resources/<int:resource_id>/download")
+    @login_required
+    def student_download_assignment_resource(resource_id):
+        """Download assignment resource files"""
+        if current_user.role != "student" or current_user.status != "approved":
+            flash("Access denied. Approved students only.", "danger")
+            return redirect(url_for("home"))
+            
+        r = AssignmentResource.query.get_or_404(resource_id)
+        a = r.assignment
+
+        # must be visible and assignment published
+        if not a.is_published or not r.is_visible:
+            abort(403)
+
+        # (Optional) ensure user is enrolled in a course containing this lesson
+        # If you want stricter access, check CourseLesson -> CourseEnrollment here.
+
+        if r.resource_type != "file" or not r.file_path:
+            abort(404)
+
+        p = Path(r.file_path).resolve()
+        # Serve from its directory with the filename; protects against path tricks
+        return send_from_directory(directory=str(p.parent), path=p.name, as_attachment=True)
 
     # ======================
     # View a single Lesson (locks enforced)
