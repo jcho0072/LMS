@@ -1866,12 +1866,14 @@ def register_routes(app):
             question_text = request.form.get('question_text')
             question_type = request.form.get('question_type')
             order = request.form.get('order', 0)
+
+            # For question types that include options
             option_texts = request.form.getlist('option_text[]')
             correct_options = request.form.getlist('correct_option[]')
             
-            # Verify data
-            if not question_text or not option_texts:
-                flash('Question text and options are required.', 'danger')
+            # Verify required fields
+            if not question_text:
+                flash('Question text is required.', 'danger')
                 return render_template('instructor/quiz_question_form.html', lesson=lesson)
             
             # Create a question
@@ -1884,16 +1886,21 @@ def register_routes(app):
             db.session.add(question)
             db.session.flush()
             
-            # Create options of the question
-            for i, option_text in enumerate(option_texts):
-                if option_text.strip():
-                    is_correct = str(i) in correct_options
-                    option = QuizOption(
-                        option_text=option_text.strip(),
-                        is_correct=is_correct,
-                        question_id=question.id
-                    )
-                    db.session.add(option)
+            # Only add options for MCQ or true/false types
+            if question_type in ['multiple_choice', 'true_false']:
+                if not option_texts:
+                    flash('Options are required for multiple choice or true false questions.', 'danger')
+                    return render_template('instructor/quiz_question_form.html', lesson=lesson)
+
+                for i, option_text in enumerate(option_texts):
+                    if option_text.strip():
+                        is_correct = str(i) in correct_options
+                        option = QuizOption(
+                            option_text=option_text.strip(),
+                            is_correct=is_correct,
+                            question_id=question.id
+                        )
+                        db.session.add(option)
             
             # Reset lesson status to pending when quiz questions are modified
             lesson.status = 'pending'
@@ -1902,6 +1909,7 @@ def register_routes(app):
             return redirect(url_for('manage_quiz', lesson_id=lesson_id))
         
         return render_template('instructor/quiz_question_form.html', lesson=lesson)
+
 
     @app.route('/instructor/questions/<int:question_id>/edit', methods=['GET', 'POST'])
     @login_required
