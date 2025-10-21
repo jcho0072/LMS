@@ -805,7 +805,8 @@ def register_routes(app):
                 deadline=parse_deadline_with_timezone(deadline_str),
                 instructor_id=current_user.id,
                 status='pending',
-                credits=credits
+                credits=credits,
+                is_readonly=request.form.get('is_readonly') == 'on'
             )
             db.session.add(new_lesson)
             db.session.flush()
@@ -929,6 +930,7 @@ def register_routes(app):
             lesson.title = title
             lesson.description = description
             lesson.order = int(order_raw or 0)
+            lesson.is_readonly = request.form.get('is_readonly') == 'on'
             lesson.deadline = parse_deadline_with_timezone(deadline_str)
             lesson.status = 'pending'
             lesson.credits = credits
@@ -1120,6 +1122,18 @@ def register_routes(app):
             a.allow_file = request.form.get('allow_file') == 'on'
             if 'is_published' in request.form:
                 a.is_published = request.form.get('is_published') == 'on'
+            
+            # Handle marker rubric upload
+            if 'marker_rubric' in request.files:
+                marker_rubric_file = request.files['marker_rubric']
+                if marker_rubric_file and marker_rubric_file.filename:
+                    rubric_path = save_uploaded_file(marker_rubric_file, subfolder="rubrics")
+                    if rubric_path:
+                        a.marker_rubric_path = rubric_path
+                        flash('Marker rubric uploaded successfully.', 'success')
+                    else:
+                        flash('Invalid marker rubric file type.', 'danger')
+            
             lesson.status = 'pending'
             db.session.commit()
             flash('Assignment updated.', 'success')

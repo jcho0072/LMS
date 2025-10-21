@@ -37,6 +37,24 @@
               </div>
             {% endif %}
 
+            {% if a.marker_rubric_path %}
+              <div class="mb-3">
+                <h6 class="fw-semibold text-dark mb-2">Marker Rubric</h6>
+                <div class="card border-0 shadow-sm rounded-4">
+                  <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                      <i class="fas fa-file-alt me-2 text-info"></i>
+                      <span>{{ a.marker_rubric_path.split('/')[-1] }}</span>
+                    </div>
+                    <a class="btn btn-outline-primary btn-sm rounded-pill"
+                       href="{{ url_for('download_file', filename=a.marker_rubric_path) }}" download>
+                      <i class="fas fa-download me-1"></i> Download Rubric
+                    </a>
+                  </div>
+                </div>
+              </div>
+            {% endif %}
+
             {% if item and item.resources and item.resources|length %}
               <h6 class="fw-semibold text-dark">Resources</h6>
               <ul>
@@ -60,6 +78,28 @@
                 {% if item.graded %} Grade: {{ item.grade.percent }}% {% else %} Awaiting grading. {% endif %}
               </div>
               <a class="btn btn-outline-primary rounded-pill" href="{{ url_for('view_assignment_submission', submission_id=item.existing_submission.id) }}">View submission</a>
+            {% elif lesson.is_readonly %}
+              <div class="alert alert-info rounded-4">
+                <i class="fas fa-lock me-1"></i> This lesson is in read-only mode. You can view the assignment questions but cannot submit answers.
+              </div>
+              <div class="mb-3">
+                <h6 class="fw-semibold text-dark mb-2">Assignment Questions (View Only)</h6>
+                {% for q in a.questions or [] %}
+                  <div class="mb-3">
+                    <label class="form-label">Q{{ loop.index }}. {{ q.prompt }}</label>
+                    {% if q.question_type in ('multiple_choice', 'true_false') %}
+                      {% for opt in q.options or [] %}
+                        <div class="form-check">
+                          <input class="form-check-input" type="radio" disabled>
+                          <label class="form-check-label text-muted" for="opt_{{ q.id }}_{{ opt.id }}">{{ opt.option_text }}</label>
+                        </div>
+                      {% endfor %}
+                    {% else %}
+                      <textarea class="form-control" rows="3" disabled placeholder="Answer field disabled in read-only mode"></textarea>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              </div>
             {% else %}
               <form method="POST" action="{{ url_for('submit_assignment_multi', lesson_id=lesson.id, assignment_id=a.id) }}" enctype="multipart/form-data">
                 {% for q in a.questions or [] %}

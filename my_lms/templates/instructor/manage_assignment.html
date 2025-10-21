@@ -18,10 +18,24 @@
           <h5 class="mb-0 fw-semibold">Assignment Details</h5>
         </div>
         <div class="card-body">
-          <form method="POST" action="{{ url_for('edit_assignment', assignment_id=assignment.id) }}">
+          <form method="POST" action="{{ url_for('edit_assignment', assignment_id=assignment.id) }}" enctype="multipart/form-data">
             <div class="mb-3">
               <label class="form-label">Instructional Notes</label>
               <textarea class="form-control" name="instructional_notes" rows="4" placeholder="Assignment instructions and notes for students...">{{ assignment.instructional_notes or '' }}</textarea>
+            </div>
+            
+            <div class="mb-3">
+              <label class="form-label">Marker Rubric</label>
+              <input type="file" class="form-control" name="marker_rubric" accept=".pdf,.doc,.docx,.txt">
+              <div class="form-text">Upload a marker rubric file (PDF, DOC, DOCX, TXT) - visible to both instructors and students</div>
+              {% if assignment.marker_rubric_path %}
+                <div class="mt-2">
+                  <small class="text-muted">Current rubric: </small>
+                  <a href="{{ url_for('download_file', filename=assignment.marker_rubric_path) }}" class="btn btn-sm btn-outline-primary">
+                    <i class="fas fa-download me-1"></i>Download Current Rubric
+                  </a>
+                </div>
+              {% endif %}
             </div>
             
             <div class="row">

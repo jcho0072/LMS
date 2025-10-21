@@ -179,7 +179,14 @@
 
                 {% else %}
                   <p class="mb-2"><strong>{{ lesson.quiz.questions|length }} questions</strong></p>
-                  {% if lesson.deadline and lesson.deadline < now %}
+                  {% if lesson.is_readonly %}
+                    <div class="alert alert-info rounded-4">
+                      <i class="fas fa-lock me-1"></i> This lesson is in read-only mode. You can view the quiz but cannot take it.
+                    </div>
+                    <button class="btn btn-outline-secondary rounded-pill shadow text-dark" disabled>
+                      <i class="fas fa-eye me-1"></i> View Only
+                    </button>
+                  {% elif lesson.deadline and lesson.deadline < now %}
                     <div class="alert alert-danger rounded-4">
                       <i class="fas fa-exclamation-circle me-1"></i> This quiz is past the deadline.
                     </div>
@@ -293,7 +300,14 @@
                     </a>
 
                   {% else %}
-                    {% if lesson.deadline and lesson.deadline < now %}
+                    {% if lesson.is_readonly %}
+                      <div class="alert alert-info rounded-4">
+                        <i class="fas fa-lock me-1"></i> This lesson is in read-only mode. You can view the assignment but cannot submit it.
+                      </div>
+                      <button class="btn btn-outline-secondary rounded-pill shadow text-dark" disabled>
+                        <i class="fas fa-eye me-1"></i> View Only
+                      </button>
+                    {% elif lesson.deadline and lesson.deadline < now %}
                       <div class="alert alert-danger rounded-4">
                         <i class="fas fa-exclamation-circle me-1"></i> This assignment is past the deadline.
                       </div>

@@ -113,6 +113,24 @@
             </div>
           </div>
 
+          <!-- Lesson Settings -->
+          <div class="mb-4">
+            <h5 class="fw-semibold text-dark mb-3">Lesson Settings</h5>
+            
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="is_readonly" name="is_readonly"
+                         {% if lesson and lesson.is_readonly %}checked{% endif %}>
+                  <label class="form-check-label fw-semibold" for="is_readonly">
+                    <i class="fas fa-lock text-warning me-2"></i>Read-only Mode
+                  </label>
+                  <div class="form-text">In read-only mode, students can view all content but cannot take quizzes or submit assignments.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Text Content -->
           <div class="mb-4" id="text-content" style="display: none;">
             <h5 class="fw-semibold text-dark mb-3">Text Content</h5>

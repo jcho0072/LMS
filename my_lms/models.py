@@ -153,6 +153,9 @@ class Lesson(db.Model):
         server_default="manual_rubric",
     )
     pass_percent = db.Column(db.Float, nullable=True)
+    
+    # Read-only mode
+    is_readonly = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
 
     instructor = db.relationship("User", backref=db.backref("lessons_created", lazy=True))
 
@@ -378,6 +381,9 @@ class Assignment(db.Model):
     )
 
     is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+    
+    # Marker rubric (file upload)
+    marker_rubric_path = db.Column(db.String(500))  # Path to uploaded marker rubric file
 
     questions = db.relationship(
         "AssignmentQuestion",
@@ -523,6 +529,7 @@ class AssignmentAnswer(db.Model):
 
     answer_text = db.Column(db.Text)  # student response (short/long text)
     score = db.Column(db.Float)       # manual score per question
+    feedback = db.Column(db.Text)    # instructor feedback for this answer
 
     question = db.relationship("AssignmentQuestion", backref=db.backref("answers", lazy=True))
 
@@ -676,6 +683,10 @@ class Grade(db.Model):
     feedback = db.Column(db.Text)
     graded_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     graded_at = db.Column(db.DateTime, default=db.func.current_timestamp(), nullable=False)
+    
+    # Grades visibility control
+    is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
+    published_at = db.Column(db.DateTime(timezone=True))
 
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 
