@@ -151,25 +151,51 @@
       </div>
       {% endif %}
 
-      {% if questions %}
       <div class="card shadow-sm border-0 rounded-4 mt-4">
         <div class="card-header bg-white border-0" style="border-top:4px solid #dc3545;">
-          <h5 class="mb-0 fw-semibold">Questions ({{ questions|length }})</h5>
-        </div>
-        <div class="card-body">
-          <div class="list-group list-group-flush">
-            {% for question in questions %}
-            <div class="list-group-item px-0">
-              <div class="small">
-                <strong>Q{{ question.order }}:</strong> {{ question.question_text[:50] }}{% if question.question_text|length > 50 %}...{% endif %}
-              </div>
-              <div class="text-muted small">{{ question.question_type|title }}</div>
-            </div>
-            {% endfor %}
+          <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold">Questions ({{ questions|length }})</h5>
+            <a href="{{ url_for('manage_assignment_questions', assignment_id=assignment.id) }}" 
+               class="btn btn-outline-primary btn-sm rounded-pill">
+              <i class="fas fa-cog me-1"></i>Manage Questions
+            </a>
           </div>
         </div>
+        <div class="card-body">
+          {% if questions %}
+            <div class="list-group list-group-flush">
+              {% for question in questions %}
+              <div class="list-group-item px-0">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <div class="small fw-semibold">
+                      <span class="badge bg-primary me-2">Q{{ question.order }}</span>
+                      {{ question.prompt[:60] }}{% if question.prompt|length > 60 %}...{% endif %}
+                    </div>
+                    <div class="text-muted small">
+                      {{ question.question_type|title }} • {{ question.max_points }} points
+                    </div>
+                  </div>
+                  <a href="{{ url_for('edit_assignment_question', assignment_id=assignment.id, question_id=question.id) }}" 
+                     class="btn btn-outline-secondary btn-sm rounded-pill">
+                    <i class="fas fa-edit"></i>
+                  </a>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="text-center py-3">
+              <i class="fas fa-question-circle fa-2x text-muted mb-2"></i>
+              <div class="text-muted">No questions added yet</div>
+              <a href="{{ url_for('manage_assignment_questions', assignment_id=assignment.id) }}" 
+                 class="btn btn-outline-primary btn-sm rounded-pill mt-2">
+                <i class="fas fa-plus me-1"></i>Add Questions
+              </a>
+            </div>
+          {% endif %}
+        </div>
       </div>
-      {% endif %}
     </div>
   </div>
 </div>

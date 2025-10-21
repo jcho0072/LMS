@@ -11,6 +11,7 @@ from models import (Course, CourseEnrollment, User, Lesson, Quiz, QuizQuestion,
                    AssignmentResource)
 from utils.file_handling import save_uploaded_file
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 from flask import jsonify, abort
 
 def _allowed_file(filename):
@@ -1140,6 +1141,133 @@ def register_routes(app):
             now=datetime.now()
         )
 
+    @app.route('/instructor/assignments/<int:assignment_id>/questions', methods=['GET', 'POST'])
+    @login_required
+    def manage_assignment_questions(assignment_id):
+        """Manage questions for an assignment"""
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = _owns_lesson_or_403(a.lesson_id)
+
+        if request.method == 'POST':
+            action = request.form.get('action')
+            
+            if action == 'add_question':
+                question_type = request.form.get('question_type')
+                prompt = request.form.get('prompt', '').strip()
+                max_points = float(request.form.get('max_points', 5.0))
+                model_answer = request.form.get('model_answer', '').strip() if question_type == 'free_text' else ''
+                
+                if not prompt:
+                    flash('Question prompt is required.', 'danger')
+                else:
+                    # Get next order number
+                    max_order = db.session.query(func.max(AssignmentQuestion.order)).filter_by(assignment_id=a.id).scalar() or 0
+                    
+                    question = AssignmentQuestion(
+                        assignment_id=a.id,
+                        prompt=prompt,
+                        max_points=max_points,
+                        model_answer=model_answer,
+                        question_type=question_type,
+                        order=max_order + 1
+                    )
+                    db.session.add(question)
+                    db.session.flush()  # Get the question ID
+                    
+                    # Add options for MCQ and True/False
+                    if question_type in ['multiple_choice', 'true_false']:
+                        option_texts = request.form.getlist('option_text[]')
+                        correct_options = request.form.getlist('correct_option[]')
+                        
+                        for i, option_text in enumerate(option_texts):
+                            if option_text.strip():  # Only add non-empty options
+                                option = AssignmentOption(
+                                    question_id=question.id,
+                                    option_text=option_text.strip(),
+                                    is_correct=(str(i) in correct_options),
+                                    sort_order=i
+                                )
+                                db.session.add(option)
+                    
+                    lesson.status = 'pending'
+                    db.session.commit()
+                    flash('Question added successfully.', 'success')
+            
+            elif action == 'delete_question':
+                question_id = request.form.get('question_id')
+                question = AssignmentQuestion.query.filter_by(id=question_id, assignment_id=a.id).first()
+                if question:
+                    db.session.delete(question)
+                    lesson.status = 'pending'
+                    db.session.commit()
+                    flash('Question deleted successfully.', 'success')
+            
+            return redirect(url_for('manage_assignment_questions', assignment_id=a.id))
+
+        # Get all questions for this assignment
+        questions = (
+            AssignmentQuestion.query
+            .filter_by(assignment_id=a.id)
+            .options(selectinload(AssignmentQuestion.options))
+            .order_by(AssignmentQuestion.order.asc())
+            .all()
+        )
+
+        return render_template(
+            'instructor/manage_assignment_questions.html',
+            lesson=lesson,
+            assignment=a,
+            questions=questions
+        )
+
+    @app.route('/instructor/assignments/<int:assignment_id>/questions/<int:question_id>/edit', methods=['GET', 'POST'])
+    @login_required
+    def edit_assignment_question(assignment_id, question_id):
+        """Edit a specific assignment question"""
+        a = Assignment.query.get_or_404(assignment_id)
+        lesson = _owns_lesson_or_403(a.lesson_id)
+        question = AssignmentQuestion.query.filter_by(id=question_id, assignment_id=a.id).first_or_404()
+
+        if request.method == 'POST':
+            question.prompt = request.form.get('prompt', '').strip()
+            question.max_points = float(request.form.get('max_points', 5.0))
+            if question.question_type == 'free_text':
+                question.model_answer = request.form.get('model_answer', '').strip()
+            
+            # Update options for MCQ and True/False
+            if question.question_type in ['multiple_choice', 'true_false']:
+                # Delete existing options
+                AssignmentOption.query.filter_by(question_id=question.id).delete()
+                
+                option_texts = request.form.getlist('option_text[]')
+                correct_options = request.form.getlist('correct_option[]')
+                
+                for i, option_text in enumerate(option_texts):
+                    if option_text.strip():  # Only add non-empty options
+                        option = AssignmentOption(
+                            question_id=question.id,
+                            option_text=option_text.strip(),
+                            is_correct=(str(i) in correct_options),
+                            sort_order=i
+                        )
+                        db.session.add(option)
+            
+            lesson.status = 'pending'
+            db.session.commit()
+            flash('Question updated successfully.', 'success')
+            return redirect(url_for('manage_assignment_questions', assignment_id=a.id))
+
+        # Load options for MCQ and True/False
+        options = AssignmentOption.query.filter_by(question_id=question.id).order_by(AssignmentOption.sort_order).all()
+        
+        return render_template(
+            'instructor/edit_assignment_question.html',
+            lesson=lesson,
+            assignment=a,
+            question=question,
+            options=options
+        )
+
     @app.post('/instructor/assignments/<int:assignment_id>/delete')
     @login_required
     def delete_assignment(assignment_id):
@@ -1721,43 +1849,38 @@ def register_routes(app):
         
         if request.method == 'POST':
             # Get form data
-            question_text = (request.form.get('question_text') or '').strip()
-            question_type = (request.form.get('question_type') or 'short_answer').strip()
-            order = int(request.form.get('order', 0))
+            question_text = request.form.get('question_text')
+            question_type = request.form.get('question_type')
+            order = request.form.get('order', 0)
             option_texts = request.form.getlist('option_text[]')
             correct_options = request.form.getlist('correct_option[]')
             
-            # Only require options for multiple_choice questions
-            if not question_text:
-                flash('Question text is required.', 'danger')
+            # Verify data
+            if not question_text or not option_texts:
+                flash('Question text and options are required.', 'danger')
                 return render_template('instructor/quiz_question_form.html', lesson=lesson)
-
-            if question_type == 'multiple_choice' and not option_texts:
-                flash('Options are required for multiple choice questions.', 'danger')
-                return render_template('instructor/quiz_question_form.html', lesson=lesson)
-
-            # Create the question
+            
+            # Create a question
             question = QuizQuestion(
                 question_text=question_text,
                 question_type=question_type,
-                order=order,
+                order=int(order),
                 quiz_id=lesson.quiz.id
             )
             db.session.add(question)
             db.session.flush()
-
-            if question_type == 'multiple_choice':
-                for i, option_text in enumerate(option_texts):
-                    t = option_text.strip()
-                    if not t:
-                        continue
+            
+            # Create options of the question
+            for i, option_text in enumerate(option_texts):
+                if option_text.strip():
                     is_correct = str(i) in correct_options
-                    db.session.add(QuizOption(
-                        option_text=t,
+                    option = QuizOption(
+                        option_text=option_text.strip(),
                         is_correct=is_correct,
                         question_id=question.id
-                    ))
-
+                    )
+                    db.session.add(option)
+            
             # Reset lesson status to pending when quiz questions are modified
             lesson.status = 'pending'
             db.session.commit()
