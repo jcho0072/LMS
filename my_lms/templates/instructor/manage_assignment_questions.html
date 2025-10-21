@@ -160,7 +160,17 @@ function toggleQuestionOptions() {
   if (questionType === 'free_text') {
     container.style.display = 'none';
     addBtn.style.display = 'none';
-    modelAnswerContainer.style.display = 'block';
+    
+    // Remove required attributes from hidden option fields
+    const optionInputs = container.querySelectorAll('input[name="option_text[]"]');
+    const correctInputs = container.querySelectorAll('input[name="correct_option[]"]');
+    optionInputs.forEach(input => input.removeAttribute('required'));
+    correctInputs.forEach(input => input.removeAttribute('required'));
+    
+    if (modelAnswerContainer) {
+      modelAnswerContainer.style.display = 'block';
+      console.log('Model answer container shown for free text'); // Debug log
+    }
   } else if (questionType === 'true_false') {
     container.innerHTML = `
       <h6 class="mb-3 fw-semibold">Options <span class="text-danger">*</span></h6>
@@ -235,6 +245,41 @@ document.getElementById('options-container').addEventListener('click', function(
   }
 });
 
+function validateForm() {
+  console.log('validateForm called'); // Debug log
+  const questionType = document.getElementById('question_type').value;
+  const prompt = document.querySelector('textarea[name="prompt"]').value.trim();
+  
+  console.log('Question type:', questionType); // Debug log
+  console.log('Prompt:', prompt); // Debug log
+  
+  // Check if prompt is empty
+  if (!prompt) {
+    alert('Please enter a question prompt!');
+    return false;
+  }
+  
+  // Check if free text has model answer
+  if (questionType === 'free_text') {
+    const modelAnswerElement = document.querySelector('textarea[name="model_answer"]');
+    if (modelAnswerElement) {
+      const modelAnswer = modelAnswerElement.value.trim();
+      if (!modelAnswer) {
+        alert('Please provide a model answer for free text questions!');
+        return false;
+      }
+    }
+  }
+  
+  // Check if MCQ/True-False has correct answer selected
+  if (questionType === 'multiple_choice' || questionType === 'true_false') {
+    return validateCorrectAnswer();
+  }
+  
+  console.log('Form validation passed'); // Debug log
+  return true;
+}
+
 function validateCorrectAnswer() {
   const checked = document.querySelectorAll('input[name="correct_option[]"]:checked');
   if (checked.length === 0) {
@@ -244,7 +289,53 @@ function validateCorrectAnswer() {
   return true;
 }
 
-document.addEventListener('DOMContentLoaded', toggleQuestionOptions);
-document.getElementById('question_type').addEventListener('change', toggleQuestionOptions);
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM loaded, initializing...'); // Debug log
+  toggleQuestionOptions();
+  
+  // Add click event listener to the submit button for debugging
+  const submitBtn = document.querySelector('button[type="submit"]');
+  console.log('Submit button found:', !!submitBtn); // Debug log
+  
+  if (submitBtn) {
+    submitBtn.addEventListener('click', function(e) {
+      console.log('Submit button clicked'); // Debug log
+      
+      // Simple validation
+      const prompt = document.querySelector('textarea[name="prompt"]').value.trim();
+      if (!prompt) {
+        e.preventDefault();
+        alert('Please enter a question prompt!');
+        return false;
+      }
+      
+      const questionType = document.getElementById('question_type').value;
+      console.log('Question type:', questionType); // Debug log
+      
+      if (questionType === 'free_text') {
+        const modelAnswer = document.querySelector('textarea[name="model_answer"]').value.trim();
+        if (!modelAnswer) {
+          e.preventDefault();
+          alert('Please provide a model answer for free text questions!');
+          return false;
+        }
+      }
+      
+      console.log('Validation passed, form will submit'); // Debug log
+    });
+  } else {
+    console.log('Submit button not found!'); // Debug log
+  }
+  
+  // Add form submit event listener
+  const form = document.querySelector('form');
+  if (form) {
+    form.addEventListener('submit', function(e) {
+      console.log('Form submit event triggered'); // Debug log
+      console.log('Form action:', form.action); // Debug log
+      console.log('Form method:', form.method); // Debug log
+    });
+  }
+});
 </script>
 {% endblock %}
