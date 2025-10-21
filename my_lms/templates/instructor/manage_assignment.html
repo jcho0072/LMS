@@ -24,19 +24,6 @@
               <textarea class="form-control" name="instructional_notes" rows="4" placeholder="Assignment instructions and notes for students...">{{ assignment.instructional_notes or '' }}</textarea>
             </div>
             
-            <div class="mb-3">
-              <label class="form-label">Marker Rubric</label>
-              <input type="file" class="form-control" name="marker_rubric" accept=".pdf,.doc,.docx,.txt">
-              <div class="form-text">Upload a marker rubric file (PDF, DOC, DOCX, TXT) - visible to both instructors and students</div>
-              {% if assignment.marker_rubric_path %}
-                <div class="mt-2">
-                  <small class="text-muted">Current rubric: </small>
-                  <a href="{{ url_for('download_file', filename=assignment.marker_rubric_path) }}" class="btn btn-sm btn-outline-primary">
-                    <i class="fas fa-download me-1"></i>Download Current Rubric
-                  </a>
-                </div>
-              {% endif %}
-            </div>
             
             <div class="row">
               <div class="col-md-6">
@@ -99,6 +86,7 @@
           </div>
           {% endif %}
           
+          
           {% if assignment.deadline %}
           <div class="mb-3">
             <strong>Deadline:</strong> 
@@ -121,6 +109,33 @@
         </div>
       </div>
 
+      <!-- Marker Rubric Section -->
+      {% if assignment.marker_rubric_path %}
+      <div class="card shadow-sm border-0 rounded-4 mt-4">
+        <div class="card-header bg-white border-0" style="border-top:4px solid #dc3545;">
+          <h5 class="mb-0 fw-semibold">Marker Rubric</h5>
+        </div>
+        <div class="card-body">
+          <div class="list-group list-group-flush">
+            <div class="list-group-item px-0">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <i class="fas fa-clipboard-list me-2 text-danger"></i>
+                  <span class="small fw-semibold">Marker Rubric</span>
+                  <div class="text-muted small">{{ assignment.marker_rubric_path.split('/')[-1] }}</div>
+                </div>
+                <a href="{{ url_for('download_file', filename=assignment.marker_rubric_path) }}" 
+                   class="btn btn-outline-primary btn-sm rounded-pill">
+                  <i class="fas fa-download"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Resources Section (Reading List) -->
       {% if resources %}
       <div class="card shadow-sm border-0 rounded-4 mt-4">
         <div class="card-header bg-white border-0" style="border-top:4px solid #ffc107;">

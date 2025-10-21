@@ -77,6 +77,11 @@ def save_assignment_grade(submission_id):
     sub = AssignmentSubmission.query.get_or_404(submission_id)
     lesson = _assert_instructor_of_lesson(sub.lesson_id)
     
+    # Check if grades are already published
+    if sub.grade and sub.grade.is_published:
+        flash("Cannot modify grades that have been published. Once published, grades are permanent.", "danger")
+        return redirect(url_for("grading.grade_assignment_submission", submission_id=sub.id))
+    
     # Get all answers for this submission
     answers = AssignmentAnswer.query.filter_by(submission_id=sub.id).all()
     
@@ -148,18 +153,10 @@ def publish_assignment_grades(submission_id):
 @bp.post("/assignment/<int:submission_id>/unpublish")
 @login_required
 def unpublish_assignment_grades(submission_id):
-    """Unpublish assignment grades (hide from students)"""
+    """Unpublish assignment grades (hide from students) - DISABLED"""
     sub = AssignmentSubmission.query.get_or_404(submission_id)
     lesson = _assert_instructor_of_lesson(sub.lesson_id)
     
-    grade = Grade.query.filter_by(assignment_submission_id=sub.id).first()
-    if not grade:
-        flash("No grades found.", "danger")
-        return redirect(url_for("grading.grade_assignment_submission", submission_id=sub.id))
-    
-    grade.is_published = False
-    grade.published_at = None
-    db.session.commit()
-    
-    flash("Grades unpublished. Students can no longer see their grades.", "info")
+    # Once published, grades cannot be unpublished
+    flash("Grades cannot be unpublished once they have been published. This ensures grade integrity.", "danger")
     return redirect(url_for("grading.grade_assignment_submission", submission_id=sub.id))

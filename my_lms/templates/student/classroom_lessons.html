@@ -192,15 +192,6 @@
                            class="btn btn-outline-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} btn-sm rounded-pill shadow text-dark">
                           Results ({{ submission.score }}%)
                         </a>
-                      {% else %}
-                        {% if unlocked and not (lesson.deadline and lesson.deadline < now) %}
-                          <a href="{{ url_for('take_quiz', lesson_id=lesson.id) }}"
-                             class="btn btn-outline-success btn-sm rounded-pill shadow text-dark"
-                             data-action="take-quiz"
-                             data-lesson-id="{{ lesson.id }}">
-                            Take Quiz
-                          </a>
-                        {% endif %}
                       {% endif %}
                     {% endif %}
 

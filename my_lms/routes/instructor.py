@@ -649,11 +649,12 @@ def register_routes(app):
         
         # Load assignment submissions
         assignment_submissions = []
-        if lesson.assignment:
+        if lesson.assignments:
+            assignment_ids = [a.id for a in lesson.assignments]
             assignment_submissions = (
                 db.session.query(AssignmentSubmission, User)
                 .join(User, AssignmentSubmission.student_id == User.id)
-                .filter(AssignmentSubmission.assignment_id == lesson.assignment.id)
+                .filter(AssignmentSubmission.assignment_id.in_(assignment_ids))
                 .order_by(AssignmentSubmission.submitted_at.desc())
                 .all()
             )
@@ -830,6 +831,25 @@ def register_routes(app):
         
         return render_template('instructor/create_lesson_standalone.html')
 
+    @app.route('/instructor/lessons/<int:lesson_id>/toggle_readonly', methods=['POST'])
+    @login_required
+    def toggle_lesson_readonly(lesson_id):
+        """
+        Toggle lesson readonly mode without changing lesson status
+        """
+        lesson = _owns_lesson_or_403(lesson_id)
+        
+        # Toggle readonly status
+        lesson.is_readonly = not lesson.is_readonly
+        
+        # Don't change lesson status - this is just a mode toggle
+        db.session.commit()
+        
+        status_text = "enabled" if lesson.is_readonly else "disabled"
+        flash(f'Read-only mode {status_text} for lesson "{lesson.title}".', 'success')
+        
+        return redirect(url_for('instructor_view_lesson', lesson_id=lesson.id))
+
     @app.route('/instructor/lessons/<int:lesson_id>/edit', methods=['GET', 'POST'])
     @login_required
     def edit_lesson(lesson_id):
@@ -930,7 +950,7 @@ def register_routes(app):
             lesson.title = title
             lesson.description = description
             lesson.order = int(order_raw or 0)
-            lesson.is_readonly = request.form.get('is_readonly') == 'on'
+            # is_readonly is now managed via toggle_lesson_readonly route
             lesson.deadline = parse_deadline_with_timezone(deadline_str)
             lesson.status = 'pending'
             lesson.credits = credits
@@ -1073,8 +1093,7 @@ def register_routes(app):
                 allow_file=allow_file,
                 is_published=is_published
             )
-            # editing content should set lesson to pending
-            lesson.status = 'pending'
+            # Assignment creation doesn't require lesson approval
             db.session.add(a)
             db.session.commit()
             
@@ -1098,6 +1117,19 @@ def register_routes(app):
                         db.session.add(resource)
                         db.session.commit()
             
+            # Handle marker rubric file upload
+            if 'marker_rubric' in request.files:
+                marker_rubric_file = request.files['marker_rubric']
+                if marker_rubric_file and marker_rubric_file.filename:
+                    rubric_path = save_uploaded_file(marker_rubric_file, subfolder="rubrics")
+                    if rubric_path:
+                        a.marker_rubric_path = rubric_path
+                        flash('Marker rubric uploaded successfully.', 'success')
+                    else:
+                        flash('Invalid marker rubric file type.', 'danger')
+            
+            # Commit all changes including marker rubric
+            db.session.commit()
             flash('Assignment created.', 'success')
             return redirect(url_for('list_or_create_assignments', lesson_id=lesson.id))
 
@@ -1123,16 +1155,8 @@ def register_routes(app):
             if 'is_published' in request.form:
                 a.is_published = request.form.get('is_published') == 'on'
             
-            # Handle marker rubric upload
-            if 'marker_rubric' in request.files:
-                marker_rubric_file = request.files['marker_rubric']
-                if marker_rubric_file and marker_rubric_file.filename:
-                    rubric_path = save_uploaded_file(marker_rubric_file, subfolder="rubrics")
-                    if rubric_path:
-                        a.marker_rubric_path = rubric_path
-                        flash('Marker rubric uploaded successfully.', 'success')
-                    else:
-                        flash('Invalid marker rubric file type.', 'danger')
+            # Note: Marker rubric upload is only available during assignment creation
+            # To replace marker rubric, delete and recreate the assignment
             
             lesson.status = 'pending'
             db.session.commit()
@@ -1543,11 +1567,12 @@ def register_routes(app):
         
         # Load assignment submissions
         assignment_submissions = []
-        if lesson.assignment:
+        if lesson.assignments:
+            assignment_ids = [a.id for a in lesson.assignments]
             assignment_submissions = (
                 db.session.query(AssignmentSubmission, User)
                 .join(User, AssignmentSubmission.student_id == User.id)
-                .filter(AssignmentSubmission.assignment_id == lesson.assignment.id)
+                .filter(AssignmentSubmission.assignment_id.in_(assignment_ids))
                 .order_by(AssignmentSubmission.submitted_at.desc())
                 .all()
             )

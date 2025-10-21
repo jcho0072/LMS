@@ -23,7 +23,13 @@
             <div class="mb-3">
               <label class="form-label">Reading List File</label>
               <input type="file" class="form-control" name="reading_list_file" accept=".pdf,.doc,.docx,.txt">
-              <div class="form-text">Upload a reading list or reference materials (PDF, DOC, DOCX, TXT)</div>
+              <div class="form-text">Upload a reading list or reference materials (PDF, DOC, DOCX, TXT) - visible to students</div>
+            </div>
+            
+            <div class="mb-3">
+              <label class="form-label">Marker Rubric File</label>
+              <input type="file" class="form-control" name="marker_rubric" accept=".pdf,.doc,.docx,.txt">
+              <div class="form-text">Upload a marker rubric file (PDF, DOC, DOCX, TXT) - visible to both instructors and students</div>
             </div>
             <div class="row">
               <div class="col-md-6">
@@ -69,6 +75,11 @@
                     {% if a.resources %}
                     <div class="text-success small">
                       <i class="fas fa-file me-1"></i>{{ a.resources|length }} resource(s)
+                    </div>
+                    {% endif %}
+                    {% if a.marker_rubric_path %}
+                    <div class="text-info small">
+                      <i class="fas fa-clipboard-list me-1"></i>Has marker rubric
                     </div>
                     {% endif %}
                     <div class="small">
