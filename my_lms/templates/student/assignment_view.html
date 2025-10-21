@@ -47,7 +47,7 @@
                     {% elif r.resource_type == 'link' %}
                       <a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title or r.url }}</a>
                     {% elif r.resource_type == 'file' %}
-                      <a href="{{ url_for('student_download_assignment_resource', resource_id=r.id) }}">{{ r.title or 'File' }}</a>
+                      <a href="{{ url_for('download_file', filename=r.file_path) }}">{{ r.title or 'File' }}</a>
                     {% endif %}
                   </li>
                 {% endfor %}
