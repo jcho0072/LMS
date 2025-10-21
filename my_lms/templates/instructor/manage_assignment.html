@@ -202,7 +202,7 @@
                       {{ question.prompt[:60] }}{% if question.prompt|length > 60 %}...{% endif %}
                     </div>
                     <div class="text-muted small">
-                      {{ question.question_type|title }} • {{ question.max_points }} points
+                      {{ question.question_type|replace("_", " ") }} • {{ question.max_points }} points
                     </div>
                   </div>
                   <a href="{{ url_for('edit_assignment_question', assignment_id=assignment.id, question_id=question.id) }}" 
