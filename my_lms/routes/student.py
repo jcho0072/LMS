@@ -878,8 +878,13 @@ def register_routes(app):
         )
         graded = grade is not None
 
-        # Build answers map for easy rendering
+        # Build answers map for easy rendering (load selected_option relationship)
         answers_map = {a.question_id: a for a in sub.answers}
+        # Ensure selected_option relationship is loaded
+        for answer in answers_map.values():
+            if answer.selected_option_id:
+                # Load the selected option
+                answer.selected_option = AssignmentOption.query.get(answer.selected_option_id)
         questions = (
             AssignmentQuestion.query
             .options(selectinload(AssignmentQuestion.options))

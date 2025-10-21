@@ -53,7 +53,19 @@
                     </div>
                     <div class="mt-2">
                       <div class="small text-muted mb-1">Your answer:</div>
-                      <div class="border rounded-3 p-2 bg-light">{{ a.answer_text or '-' }}</div>
+                      <div class="border rounded-3 p-2 bg-light">
+                        {% if a.question.question_type == 'free_text' %}
+                          {{ a.answer_text or '-' }}
+                        {% elif a.question.question_type in ['multiple_choice', 'true_false'] %}
+                          {% if a.selected_option %}
+                            {{ a.selected_option.option_text }}
+                          {% else %}
+                            -
+                          {% endif %}
+                        {% else %}
+                          {{ a.answer_text or '-' }}
+                        {% endif %}
+                      </div>
                     </div>
                     {% if a.score is not none %}
                       <div class="mt-2">
