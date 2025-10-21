@@ -16,22 +16,22 @@
     </nav>
 
     <!-- Summary Card -->
-    <div class="card shadow-sm border-0 rounded-4 mb-4">
-      {% if score_percentage is not none %}
-        <div class="card-header text-white bg-{% if score_percentage >= 80 %}success{% elif score_percentage >= 60 %}warning{% else %}danger{% endif %}" style="border-top-left-radius:1rem;border-top-right-radius:1rem;">
+    {% if submission.grade %}
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header text-white bg-{% if submission.grade.percent >= 80 %}success{% elif submission.grade.percent >= 50 %}warning{% else %}danger{% endif %}">
           <h4 class="card-title mb-0">Results: {{ lesson.quiz.title }}</h4>
         </div>
         <div class="card-body text-center">
           <div class="row g-4">
             <div class="col-md-4">
-              <h2 class="fw-bold">{{ score_percentage|round(2) }}%</h2>
+              <h2 class="fw-bold">{{ submission.grade.percent|round(2) }}%</h2>
               <p class="text-muted mb-0">Score</p>
             </div>
             <div class="col-md-4">
               <h2 class="fw-bold">
-                {% if score_percentage >= 80 %}
+                {% if submission.grade.percent >= 80 %}
                   <span class="text-success">Excellent!</span>
-                {% elif score_percentage >= 60 %}
+                {% elif submission.grade.percent >= 50 %}
                   <span class="text-warning">Good Job!</span>
                 {% else %}
                   <span class="text-danger">Keep Learning!</span>
@@ -44,25 +44,20 @@
               <p class="text-muted mb-0">Questions</p>
             </div>
           </div>
-        </div>
-      {% else %}
-        <div class="card-header bg-warning text-dark" style="border-top-left-radius:1rem;border-top-right-radius:1rem;">
-          <h4 class="card-title mb-0">Submitted — Awaiting Manual Grading</h4>
-        </div>
-        <div class="card-body">
-          <div class="alert alert-warning rounded-4 mb-0">
-            <i class="fas fa-hourglass-half me-1"></i>
-            Your instructor will grade this quiz. <strong>Course progress will update after grading.</strong>
-          </div>
-        </div>
-      {% endif %}
-    </div>
 
-    <!-- Question Results (only show correctness when score is available) -->
-    {% if score_percentage is not none %}
-      {% for question in lesson.quiz.questions %}
-      {% set user_answer = user_answers.get(question.id|string) %}
-      {% set is_correct = user_answer and user_answer.is_correct %}
+          {% if submission.grade.feedback %}
+            <hr>
+            <div class="alert alert-info rounded-4 mt-3 text-start">
+              <strong>Instructor Feedback:</strong>
+              <p class="mb-0">{{ submission.grade.feedback }}</p>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+
+    <!-- Questions and Student Answers -->
+    {% for answer in submission.answers %}
       <div class="card shadow-sm border-0 rounded-4 mb-3">
         <div class="card-header bg-light border-0">
           <h6 class="card-title mb-0 fw-semibold text-dark">
@@ -70,36 +65,14 @@
           </h6>
         </div>
         <div class="card-body">
-          <p class="fw-bold">{{ question.question_text }}</p>
-
-          <!-- User answer -->
-          <div class="alert rounded-4 alert-{% if is_correct %}success{% else %}danger{% endif %}">
+          <p class="fw-bold">{{ answer.question.question_text }}</p>
+          <div class="border rounded-4 p-3 bg-light">
             <strong>Your Answer:</strong>
-            {% if user_answer %}
-              {{ user_answer.option_text if user_answer.option_text else user_answer.answer_value }}
-              {% if is_correct %}
-                <span class="badge bg-success ms-2">Correct</span>
-              {% else %}
-                <span class="badge bg-danger ms-2">Incorrect</span>
-              {% endif %}
-            {% else %}
-              <span class="text-muted">Not answered</span>
-              <span class="badge bg-danger ms-2">Incorrect</span>
-            {% endif %}
+            {{ answer.option_text or answer.answer_value or "No answer provided" }}
           </div>
-
-          {% if not is_correct %}
-          <div class="alert alert-info rounded-4">
-            <strong>Correct Answer:</strong>
-            {% if question.options %}
-              {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
-            {% endif %}
-          </div>
-          {% endif %}
         </div>
       </div>
-      {% endfor %}
-    {% endif %}
+    {% endfor %}
 
     <!-- Bottom Actions -->
     <div class="card shadow-sm border-0 rounded-4 mt-4">
