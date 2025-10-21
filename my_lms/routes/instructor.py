@@ -127,6 +127,56 @@ def register_routes(app):
     """
     
     # =====================================================================
+    # SEARCH ROUTES
+    # =====================================================================
+    
+    @app.route('/instructor/search')
+    @login_required
+    def instructor_search():
+        """
+        Search across classrooms, courses, and lessons for the current instructor
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        query = request.args.get('q', '').strip()
+        
+        # Initialize empty results
+        classrooms = []
+        courses = []
+        lessons = []
+        
+        if query:
+            # Search classrooms
+            classrooms = Classroom.query.filter(
+                Classroom.instructor_id == current_user.id,
+                Classroom.name.ilike(f'%{query}%')
+            ).order_by(Classroom.created_at.desc()).all()
+            
+            # Search courses
+            courses = Course.query.filter(
+                Course.instructor_id == current_user.id,
+                Course.title.ilike(f'%{query}%')
+            ).order_by(Course.created_at.desc()).all()
+            
+            # Search lessons
+            lessons = Lesson.query.filter(
+                Lesson.instructor_id == current_user.id,
+                Lesson.title.ilike(f'%{query}%')
+            ).order_by(Lesson.created_at.desc()).all()
+        
+        return render_template(
+            'instructor/search_results.html',
+            query=query,
+            classrooms=classrooms,
+            courses=courses,
+            lessons=lessons,
+            total_results=len(classrooms) + len(courses) + len(lessons)
+        )
+
+    # =====================================================================
     # COURSE MANAGEMENT ROUTES
     # =====================================================================
     

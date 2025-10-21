@@ -12,6 +12,43 @@
       <span class="badge bg-info rounded-pill text-dark">Instructor Account</span>
     </div>
 
+    <!-- Quick Search -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0 fw-semibold text-dark">
+          <i class="fas fa-search me-2 text-primary"></i>Quick Search
+        </h5>
+      </div>
+      <div class="card-body">
+        <form method="GET" action="{{ url_for('instructor_search') }}" class="row g-3">
+          <div class="col-md-10">
+            <div class="input-group">
+              <span class="input-group-text bg-light border-0">
+                <i class="fas fa-search text-muted"></i>
+              </span>
+              <input type="text" 
+                     class="form-control form-control-lg border-0 shadow-sm" 
+                     name="q" 
+                     placeholder="Search classrooms, courses, or lessons..."
+                     value="{{ request.args.get('q', '') }}"
+                     autocomplete="off">
+            </div>
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-lg w-100 rounded-pill shadow">
+              <i class="fas fa-search me-1"></i>Search
+            </button>
+          </div>
+        </form>
+        <div class="mt-3">
+          <small class="text-muted">
+            <i class="fas fa-info-circle me-1"></i>
+            Search across your classrooms, courses, and lessons by title
+          </small>
+        </div>
+      </div>
+    </div>
+
     <!-- Welcome / status -->
     <div class="alert alert-light border shadow-sm">
       <p class="mb-1 text-dark">
@@ -115,4 +152,33 @@
     </div>
   </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Add keyboard shortcut (Ctrl+K or Cmd+K) to focus search
+    const searchInput = document.querySelector('input[name="q"]');
+    if (searchInput) {
+        document.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                e.preventDefault();
+                searchInput.focus();
+                searchInput.select();
+            }
+        });
+        
+        // Add search form validation
+        const searchForm = document.querySelector('form[action="{{ url_for("instructor_search") }}"]');
+        if (searchForm) {
+            searchForm.addEventListener('submit', function(e) {
+                const query = searchInput.value.trim();
+                if (!query) {
+                    e.preventDefault();
+                    searchInput.focus();
+                    return false;
+                }
+            });
+        }
+    }
+});
+</script>
 {% endblock %}
