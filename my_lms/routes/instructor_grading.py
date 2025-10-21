@@ -27,27 +27,65 @@ def save_grade(submission_id):
     sub = QuizSubmission.query.get_or_404(submission_id)
     lesson = _assert_instructor_of_lesson(sub.lesson_id)
 
-    # Optional per-answer correctness toggles from form: answer_<id>=on/off
+    total_score = 0.0
+    max_total_score = 0.0
+
+    # Grade each answer individually
     for ans in sub.answers:
-        val = request.form.get(f"answer_{ans.id}")
-        if val is not None:
-            ans.is_correct = (val == "on")
+        score_key = f"score_{ans.id}"
+        feedback_key = f"feedback_{ans.id}"
+        
+        try:
+            score = float(request.form.get(score_key, 0))
+            score = max(0.0, score)  # Ensure non-negative
+        except (ValueError, TypeError):
+            score = 0.0
+            
+        feedback = request.form.get(feedback_key, "").strip()
+        
+        ans.score = score
+        ans.feedback = feedback if feedback else None
+        
+        # Get max points from question
+        question = ans.question
+        max_points = getattr(question, 'max_points', 5.0)
+        
+        total_score += score
+        max_total_score += max_points
 
-    # Numeric score percent
-    try:
-        score = float(request.form.get("score_percent", "").strip())
-        score = max(0.0, min(100.0, score))
-    except Exception:
-        flash("Invalid score.", "danger")
-        return redirect(url_for("grading.grade_submission", submission_id=sub.id))
+    # Calculate percentage score
+    if max_total_score > 0:
+        percentage_score = (total_score / max_total_score) * 100
+    else:
+        percentage_score = 0.0
 
-    sub.score = score
+    sub.score = percentage_score
+    
+    # Create or update Grade record for quiz
+    grade = Grade.query.filter_by(quiz_submission_id=sub.id).first()
+    if not grade:
+        grade = Grade(
+            quiz_submission_id=sub.id,
+            graded_by=current_user.id,
+            graded_at=datetime.now(timezone.utc)
+        )
+        db.session.add(grade)
+    
+    # Update grade totals
+    grade.total_points = total_score
+    grade.max_points = max_total_score
+    grade.percent = percentage_score
+    
+    # Determine if passed (use lesson pass_percent or default 50%)
+    pass_threshold = lesson.pass_percent or 50.0
+    grade.passed = percentage_score >= pass_threshold
+    
     db.session.commit()
 
     # Update course enrollment progress/status AFTER grading
     update_enrollment_status(course_id=sub.course_id, student_id=sub.student_id)
 
-    flash("Submission graded and progress updated.", "success")
+    flash("Quiz graded successfully!", "success")
     return redirect(url_for("grading.grade_submission", submission_id=sub.id))
 
 # Assignment grading functions

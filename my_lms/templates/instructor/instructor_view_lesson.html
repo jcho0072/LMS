@@ -171,6 +171,10 @@
                      class="btn btn-outline-primary rounded-pill me-2">
                     <i class="fas fa-cog me-1"></i> Manage Quiz
                   </a>
+                  <a href="{{ url_for('quiz_submissions', lesson_id=lesson.id) }}"
+                     class="btn btn-outline-success rounded-pill me-2">
+                    <i class="fas fa-clipboard-list me-1"></i> View Submissions
+                  </a>
                   <a href="{{ url_for('preview_quiz', lesson_id=lesson.id) }}"
                      class="btn btn-outline-secondary rounded-pill">
                     <i class="fas fa-eye me-1"></i> Preview Quiz
@@ -219,15 +223,14 @@
           </div>
         {% endif %}
 
-        <!-- View All Submissions Button -->
-        {% if (lesson.quiz and quiz_submissions) or (lesson.assignments and assignment_submissions) %}
+        <!-- Assignment Submissions Button -->
+        {% if lesson.assignments and assignment_submissions %}
         <div class="card shadow-sm border-0 rounded-4 mb-4">
           <div class="card-body text-center">
-            <a href="{{ url_for('instructor_view_all_submissions', lesson_id=lesson.id) }}"
-               class="btn btn-primary rounded-pill shadow">
-              <i class="fas fa-clipboard-list me-1"></i> View All Submissions
-              {% set total_submissions = (quiz_submissions|length) + (assignment_submissions|length) %}
-              <span class="badge bg-white text-primary ms-2">{{ total_submissions }}</span>
+            <a href="{{ url_for('instructor_view_assignment_submissions', lesson_id=lesson.id) }}"
+               class="btn btn-info rounded-pill shadow">
+              <i class="fas fa-file-alt me-1"></i> View Assignment Submissions
+              <span class="badge bg-white text-info ms-2">{{ assignment_submissions|length }}</span>
             </a>
           </div>
         </div>

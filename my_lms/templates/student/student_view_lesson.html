@@ -145,10 +145,6 @@
                   <p class="text-muted">{{ lesson.quiz.description }}</p>
                 {% endif %}
 
-                {% set quiz_submission = lesson.quiz_submissions
-                  |selectattr('student_id','equalto',current_user.id)
-                  |first %}
-
                 {% if quiz_submission %}
                   {% set grade = quiz_submission.grade %}
                   {% if grade %}

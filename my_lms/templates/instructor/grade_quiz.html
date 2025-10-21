@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Grade Quiz - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-10 col-lg-8">
+
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('my_lessons') }}">My Lessons</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}">{{ lesson.title }}</a></li>
+        <li class="breadcrumb-item active">Grade Quiz</li>
+      </ol>
+    </nav>
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h2 class="fw-bold text-dark mb-0">Grade Quiz Submission</h2>
+      <span class="badge bg-info rounded-pill">{{ lesson.title }}</span>
+    </div>
+
+    <!-- Student Info -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #0d6efd;">
+      <div class="card-header bg-white border-0">
+        <h5 class="card-title mb-0 fw-semibold text-dark">Student Information</h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-6">
+            <strong>Student:</strong> {{ submission.student.name }}<br>
+            <strong>Email:</strong> {{ submission.student.email }}
+          </div>
+          <div class="col-md-6">
+            <strong>Submitted:</strong> 
+            {% if submission.submitted_at %}
+              {{ submission.submitted_at.strftime('%Y-%m-%d %H:%M') }}
+            {% else %}
+              Not available
+            {% endif %}<br>
+            <strong>Current Score:</strong> 
+            {% if submission.score is not none %}
+              <span class="badge bg-{% if submission.score >= 80 %}success{% elif submission.score >= 60 %}warning{% else %}danger{% endif %} rounded-pill">
+                {{ "%.1f"|format(submission.score) }}%
+              </span>
+            {% else %}
+              <span class="badge bg-secondary rounded-pill">Not Graded</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grading Form -->
+    <form method="POST" action="{{ url_for('grading.save_grade', submission_id=submission.id) }}">
+      <div class="card shadow-sm border-0 rounded-4 mb-4" style="border-top:4px solid #28a745;">
+        <div class="card-header bg-white border-0">
+          <h5 class="card-title mb-0 fw-semibold text-dark">Quiz Questions & Answers</h5>
+        </div>
+        <div class="card-body">
+          {% for answer in submission.answers %}
+            <div class="mb-4 p-3 border rounded-3" style="background-color: #f8f9fa;">
+              <div class="row">
+                <div class="col-md-8">
+                  <h6 class="fw-semibold text-dark mb-2">
+                    Q{{ loop.index }}. {{ answer.question.question_text }}
+                    <span class="badge bg-secondary ms-2">{{ answer.question.question_type.replace('_', ' ').title() }}</span>
+                  </h6>
+                  
+                  <!-- Student's Answer -->
+                  <div class="mb-3">
+                    <strong>Student's Answer:</strong>
+                    {% if answer.question.question_type in ['multiple_choice', 'true_false'] %}
+                      <div class="mt-1 p-2 bg-white border rounded">
+                        {{ answer.option_text or 'No answer provided' }}
+                      </div>
+                    {% else %}
+                      <div class="mt-1 p-2 bg-white border rounded" style="min-height: 60px;">
+                        {{ answer.answer_text or 'No answer provided' }}
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+                
+                <div class="col-md-4">
+                  <!-- Grading Fields -->
+                  <div class="mb-3">
+                    <label for="score_{{ answer.id }}" class="form-label fw-semibold">Score (0 - {{ answer.question.max_points }}):</label>
+                    <input type="number" 
+                           class="form-control" 
+                           id="score_{{ answer.id }}" 
+                           name="score_{{ answer.id }}" 
+                           value="{{ answer.score or 0 }}" 
+                           min="0" 
+                           max="{{ answer.question.max_points }}" 
+                           step="0.1" 
+                           required>
+                  </div>
+                  
+                  <div class="mb-3">
+                    <label for="feedback_{{ answer.id }}" class="form-label fw-semibold">Feedback:</label>
+                    <textarea class="form-control" 
+                              id="feedback_{{ answer.id }}" 
+                              name="feedback_{{ answer.id }}" 
+                              rows="3" 
+                              placeholder="Provide feedback for this answer...">{{ answer.feedback or '' }}</textarea>
+                  </div>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="d-flex gap-2 justify-content-end">
+        <button type="submit" class="btn btn-primary rounded-pill">
+          <i class="fas fa-save me-1"></i> Save Grades
+        </button>
+        <a href="{{ url_for('instructor_view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary rounded-pill">
+          <i class="fas fa-arrow-left me-1"></i> Back to Lesson
+        </a>
+      </div>
+    </form>
+
+  </div>
+</div>
+{% endblock %}

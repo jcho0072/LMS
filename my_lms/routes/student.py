@@ -458,6 +458,7 @@ def register_routes(app):
             lesson_id=lesson_id,
             course_id=course_with_lesson.id,
             score=None,  # waiting for manual grading
+            submitted_at=datetime.now(timezone.utc)  # Explicitly set submission time
         )
         db.session.add(submission)
         db.session.flush()
@@ -467,6 +468,7 @@ def register_routes(app):
             answer_key = f"question_{question.id}"
             answer_value = request.form.get(answer_key)  # raw submitted value
             option_text = ""
+            answer_text = ""
 
             if question.question_type == "multiple_choice" and answer_value:
                 try:
@@ -475,6 +477,8 @@ def register_routes(app):
                     selected = None
                 if selected and selected.question_id == question.id:
                     option_text = selected.option_text
+            elif question.question_type in ["short_answer", "free_text"]:
+                answer_text = (answer_value or "").strip()
             else:
                 option_text = (answer_value or "").strip()
 
@@ -484,6 +488,7 @@ def register_routes(app):
                     question_id=question.id,
                     answer_value=answer_value,
                     option_text=option_text,
+                    answer_text=answer_text,
                     is_correct=None,  # manual grading flow
                 )
             )
@@ -973,10 +978,21 @@ def register_routes(app):
             flash("This lesson is locked. Complete the previous lesson to unlock.", "warning")
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
+        # Load quiz submission with grade for current student
+        quiz_submission = None
+        if lesson.quiz:
+            quiz_submission = (
+                QuizSubmission.query
+                .options(selectinload(QuizSubmission.grade))
+                .filter_by(quiz_id=lesson.quiz.id, student_id=current_user.id)
+                .first()
+            )
+
         return render_template(
             "student/student_view_lesson.html",
             lesson=lesson,
             course_id=course_with_lesson.id,
+            quiz_submission=quiz_submission,
             now=datetime.now(),
         )
 

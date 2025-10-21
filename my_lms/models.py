@@ -216,7 +216,7 @@ class QuizQuestion(db.Model):
     question_type = db.Column(
         db.Enum(
             "short_answer",
-            "paragraph",
+            "free_text",
             "multiple_choice",
             "true_false",
             name="quiz_question_type",
@@ -224,14 +224,20 @@ class QuizQuestion(db.Model):
         nullable=False,
         server_default="short_answer",
     )
-
-    order = db.Column(db.Integer, nullable = 0, default=0)
+    max_points = db.Column(db.Float, nullable=False, default=5.0)
+    word_limit = db.Column(db.Integer)  # For short_answer questions
+    order = db.Column(db.Integer, nullable=False, default=0)
     quiz_id = db.Column(
         db.Integer, db.ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False
     )
 
     options = db.relationship(
         "QuizOption", backref="question", lazy=True, cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("max_points >= 0", name="ck_quiz_q_points_nonneg"),
+        CheckConstraint("word_limit IS NULL OR word_limit > 0", name="ck_quiz_q_word_limit_positive"),
     )
 
     def __repr__(self) -> str:
@@ -259,7 +265,6 @@ class QuizSubmission(db.Model):
     __tablename__ = "quiz_submissions"
 
     id = db.Column(db.Integer, primary_key=True)
-    submitted_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     score = db.Column(db.Float)  # legacy/preview; not used for completion
 
     student_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -273,7 +278,7 @@ class QuizSubmission(db.Model):
         server_default="draft",
     )
     attempt_no = db.Column(db.Integer, nullable=False, server_default="1")
-    submitted_at = db.Column(db.DateTime(timezone=True))
+    submitted_at = db.Column(db.DateTime(timezone=True), default=db.func.current_timestamp())
     graded_at = db.Column(db.DateTime(timezone=True))
     graded_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     total_score = db.Column(db.Float, nullable=False, server_default="0")
@@ -687,7 +692,6 @@ class Grade(db.Model):
     # Grades visibility control
     is_published = db.Column(db.Boolean, nullable=False, server_default=text("FALSE"))
     published_at = db.Column(db.DateTime(timezone=True))
-    is_final = db.Column(db.Boolean, nullable=False, server_default=text("TRUE"))
 
     items = db.relationship("GradeItem", backref="grade", cascade="all, delete-orphan", lazy=True)
 

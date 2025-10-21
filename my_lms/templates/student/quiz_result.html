@@ -58,48 +58,68 @@
       {% endif %}
     </div>
 
-    <!-- Question Results (only show correctness when score is available) -->
-    {% if score_percentage is not none %}
-      {% for question in lesson.quiz.questions %}
-      {% set user_answer = user_answers.get(question.id|string) %}
-      {% set is_correct = user_answer and user_answer.is_correct %}
-      <div class="card shadow-sm border-0 rounded-4 mb-3">
-        <div class="card-header bg-light border-0">
-          <h6 class="card-title mb-0 fw-semibold text-dark">
-            Question {{ loop.index }} of {{ lesson.quiz.questions|length }}
-          </h6>
-        </div>
-        <div class="card-body">
-          <p class="fw-bold">{{ question.question_text }}</p>
+    <!-- Question Results - Always show student's answers -->
+    {% for question in lesson.quiz.questions %}
+    {% set user_answer = user_answers.get(question.id|string) %}
+    {% set is_correct = user_answer and user_answer.is_correct %}
+    <div class="card shadow-sm border-0 rounded-4 mb-3">
+      <div class="card-header bg-light border-0">
+        <h6 class="card-title mb-0 fw-semibold text-dark">
+          Question {{ loop.index }} of {{ lesson.quiz.questions|length }}
+          <span class="badge bg-secondary ms-2">{{ question.question_type.replace('_', ' ').title() }}</span>
+        </h6>
+      </div>
+      <div class="card-body">
+        <p class="fw-bold">{{ question.question_text }}</p>
 
-          <!-- User answer -->
-          <div class="alert rounded-4 alert-{% if is_correct %}success{% else %}danger{% endif %}">
-            <strong>Your Answer:</strong>
+        <!-- User answer -->
+        <div class="mb-3">
+          <strong>Your Answer:</strong>
+          <div class="mt-2 p-3 border rounded-3" style="background-color: #f8f9fa;">
             {% if user_answer %}
-              {{ user_answer.option_text if user_answer.option_text else user_answer.answer_value }}
-              {% if is_correct %}
-                <span class="badge bg-success ms-2">Correct</span>
+              {% if question.question_type in ['multiple_choice', 'true_false'] %}
+                {{ user_answer.option_text or 'No answer provided' }}
               {% else %}
-                <span class="badge bg-danger ms-2">Incorrect</span>
+                {{ user_answer.answer_text or 'No answer provided' }}
               {% endif %}
             {% else %}
               <span class="text-muted">Not answered</span>
-              <span class="badge bg-danger ms-2">Incorrect</span>
             {% endif %}
           </div>
-
-          {% if not is_correct %}
-          <div class="alert alert-info rounded-4">
-            <strong>Correct Answer:</strong>
-            {% if question.options %}
-              {{ question.options|selectattr('is_correct')|first|attr('option_text') }}
-            {% endif %}
-          </div>
-          {% endif %}
         </div>
+
+        <!-- Score and feedback (if graded) -->
+        {% if user_answer and user_answer.score is not none %}
+          <div class="row">
+            <div class="col-md-6">
+              <strong>Score:</strong> 
+              <span class="badge bg-{% if user_answer.score >= question.max_points * 0.8 %}success{% elif user_answer.score >= question.max_points * 0.6 %}warning{% else %}danger{% endif %} rounded-pill">
+                {{ user_answer.score }} / {{ question.max_points }}
+              </span>
+            </div>
+            <div class="col-md-6">
+              <strong>Percentage:</strong> 
+              {{ "%.1f"|format((user_answer.score / question.max_points * 100)) }}%
+            </div>
+          </div>
+          
+          {% if user_answer.feedback %}
+            <div class="mt-3">
+              <strong>Instructor Feedback:</strong>
+              <div class="mt-2 p-3 border rounded-3 bg-info bg-opacity-10">
+                {{ user_answer.feedback }}
+              </div>
+            </div>
+          {% endif %}
+        {% else %}
+          <div class="alert alert-warning rounded-3">
+            <i class="fas fa-hourglass-half me-1"></i>
+            Awaiting instructor grading
+          </div>
+        {% endif %}
       </div>
-      {% endfor %}
-    {% endif %}
+    </div>
+    {% endfor %}
 
     <!-- Bottom Actions -->
     <div class="card shadow-sm border-0 rounded-4 mt-4">

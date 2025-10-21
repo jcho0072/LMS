@@ -1585,6 +1585,44 @@ def register_routes(app):
             now=datetime.now()
         )
 
+    @app.route('/instructor/lessons/<int:lesson_id>/assignment-submissions')
+    @login_required
+    def instructor_view_assignment_submissions(lesson_id):
+        """
+        View only assignment submissions for a lesson
+        """
+        # Only approved instructor can visit
+        if current_user.role != 'instructor' or current_user.status != 'approved':
+            flash('Access denied. Approved instructors only.', 'danger')
+            return redirect(url_for('home'))
+        
+        lesson = Lesson.query.get_or_404(lesson_id)
+        
+        # Check if current user is the instructor of this lesson
+        if lesson.instructor_id != current_user.id:
+            flash('Access denied.', 'danger')
+            return redirect(url_for('home'))
+        
+        # Load only assignment submissions
+        assignment_submissions = []
+        if lesson.assignments:
+            assignment_ids = [a.id for a in lesson.assignments]
+            assignment_submissions = (
+                db.session.query(AssignmentSubmission, User)
+                .join(User, AssignmentSubmission.student_id == User.id)
+                .filter(AssignmentSubmission.assignment_id.in_(assignment_ids))
+                .order_by(AssignmentSubmission.submitted_at.desc())
+                .all()
+            )
+        
+        return render_template(
+            'instructor/view_submissions.html',
+            lesson=lesson,
+            quiz_submissions=[],  # Empty quiz submissions
+            assignment_submissions=assignment_submissions,
+            now=datetime.now()
+        )
+
     # =====================================================================
     # QUIZ GRADING ROUTES
     # =====================================================================
@@ -1891,12 +1929,19 @@ def register_routes(app):
             question_text = request.form.get('question_text')
             question_type = request.form.get('question_type')
             order = request.form.get('order', 0)
+            max_points = float(request.form.get('max_points', 5.0))
+            word_limit = request.form.get('word_limit')
             option_texts = request.form.getlist('option_text[]')
             correct_options = request.form.getlist('correct_option[]')
             
             # Verify data
-            if not question_text or not option_texts:
-                flash('Question text and options are required.', 'danger')
+            if not question_text:
+                flash('Question text is required.', 'danger')
+                return render_template('instructor/quiz_question_form.html', lesson=lesson)
+            
+            # For multiple choice and true/false, options are required
+            if question_type in ['multiple_choice', 'true_false'] and not option_texts:
+                flash('Options are required for multiple choice and true/false questions.', 'danger')
                 return render_template('instructor/quiz_question_form.html', lesson=lesson)
             
             # Create a question
@@ -1904,26 +1949,28 @@ def register_routes(app):
                 question_text=question_text,
                 question_type=question_type,
                 order=int(order),
+                max_points=max_points,
+                word_limit=int(word_limit) if word_limit and word_limit.strip() else None,
                 quiz_id=lesson.quiz.id
             )
             db.session.add(question)
             db.session.flush()
             
-            # Create options of the question
-            for i, option_text in enumerate(option_texts):
-                if option_text.strip():
-                    is_correct = str(i) in correct_options
-                    option = QuizOption(
-                        option_text=option_text.strip(),
-                        is_correct=is_correct,
-                        question_id=question.id
-                    )
-                    db.session.add(option)
+            # Create options for multiple choice and true/false questions
+            if question_type in ['multiple_choice', 'true_false']:
+                for i, option_text in enumerate(option_texts):
+                    if option_text.strip():
+                        is_correct = str(i) in correct_options
+                        option = QuizOption(
+                            option_text=option_text.strip(),
+                            is_correct=is_correct,
+                            question_id=question.id
+                        )
+                        db.session.add(option)
             
-            # Reset lesson status to pending when quiz questions are modified
-            lesson.status = 'pending'
+            # Quiz question addition doesn't require lesson approval
             db.session.commit()
-            flash('Question added successfully! Lesson status reset to pending for administrator approval.', 'success')
+            flash('Question added successfully!', 'success')
             return redirect(url_for('manage_quiz', lesson_id=lesson_id))
         
         return render_template('instructor/quiz_question_form.html', lesson=lesson)
@@ -1949,28 +1996,31 @@ def register_routes(app):
             question.question_text = request.form.get('question_text')
             question.question_type = request.form.get('question_type')
             question.order = int(request.form.get('order', 0))
+            question.max_points = float(request.form.get('max_points', 5.0))
+            word_limit = request.form.get('word_limit')
+            question.word_limit = int(word_limit) if word_limit and word_limit.strip() else None
             
             # Delete the current options
             for option in question.options:
                 db.session.delete(option)
             
-            # Add new options
-            option_texts = request.form.getlist('option_text[]')
-            correct_options = request.form.getlist('correct_option[]')
-            for i, option_text in enumerate(option_texts):
-                if option_text.strip():
-                    is_correct = str(i) in correct_options
-                    option = QuizOption(
-                        option_text=option_text.strip(),
-                        is_correct=is_correct,
-                        question_id=question.id
-                    )
-                    db.session.add(option)
+            # Add new options for multiple choice and true/false questions
+            if question.question_type in ['multiple_choice', 'true_false']:
+                option_texts = request.form.getlist('option_text[]')
+                correct_options = request.form.getlist('correct_option[]')
+                for i, option_text in enumerate(option_texts):
+                    if option_text.strip():
+                        is_correct = str(i) in correct_options
+                        option = QuizOption(
+                            option_text=option_text.strip(),
+                            is_correct=is_correct,
+                            question_id=question.id
+                        )
+                        db.session.add(option)
             
-            # Reset lesson status to pending when quiz questions are modified
-            lesson.status = 'pending'
+            # Quiz question editing doesn't require lesson approval
             db.session.commit()
-            flash('Question updated successfully! Lesson status reset to pending for administrator approval.', 'success')
+            flash('Question updated successfully!', 'success')
             return redirect(url_for('manage_quiz', lesson_id=lesson.id))
         
         return render_template('instructor/quiz_question_form.html', lesson=lesson, question=question)
@@ -1993,11 +2043,27 @@ def register_routes(app):
         
         # Delete the question
         db.session.delete(question)
-        # Reset lesson status to pending when quiz questions are modified
-        lesson.status = 'pending'
+        # Quiz question deletion doesn't require lesson approval
         db.session.commit()
-        flash('Question deleted successfully! Lesson status reset to pending for administrator approval.', 'success')
+        flash('Question deleted successfully!', 'success')
         return redirect(url_for('manage_quiz', lesson_id=lesson.id))
+
+    @app.route('/instructor/lessons/<int:lesson_id>/quiz/submissions')
+    @login_required
+    def quiz_submissions(lesson_id):
+        """View all quiz submissions for a lesson"""
+        lesson = _owns_lesson_or_403(lesson_id)
+        
+        if not lesson.quiz:
+            flash('This lesson does not have a quiz.', 'warning')
+            return redirect(url_for('instructor_view_lesson', lesson_id=lesson.id))
+        
+        # Get all submissions for this quiz
+        submissions = QuizSubmission.query.filter_by(quiz_id=lesson.quiz.id).order_by(QuizSubmission.submitted_at.desc()).all()
+        
+        return render_template('instructor/quiz_submissions.html', 
+                             lesson=lesson, 
+                             submissions=submissions)
 
     @app.route('/instructor/lessons/<int:lesson_id>/grades')
     @login_required
