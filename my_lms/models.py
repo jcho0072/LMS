@@ -379,6 +379,7 @@ class Assignment(db.Model):
     instructional_notes = db.Column(db.Text)       # instructor notes (not visible to students)
     allow_file = db.Column(db.Boolean, default=True)
     grading_mode = db.Column(db.String(20), default="manual")  # 'manual' enforced
+    instructional_notes = db.Column(db.Text)          # used by routes
 
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
     updated_at = db.Column(
