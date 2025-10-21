@@ -879,7 +879,7 @@ def register_routes(app):
         graded = grade is not None
 
         # Build answers map for easy rendering
-        answers = {a.question_id: a for a in sub.answers}
+        answers_map = {a.question_id: a for a in sub.answers}
         questions = (
             AssignmentQuestion.query
             .options(selectinload(AssignmentQuestion.options))
@@ -887,6 +887,14 @@ def register_routes(app):
             .order_by(AssignmentQuestion.order.asc(), AssignmentQuestion.id.asc())
             .all()
         )
+        
+        # Create answers list with question objects for template
+        answers = []
+        for question in questions:
+            answer = answers_map.get(question.id)
+            if answer:
+                answer.question = question  # Add question object to answer
+                answers.append(answer)
 
         return render_template(
             "student/assignment_submission_view.html",
