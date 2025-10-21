@@ -589,9 +589,12 @@ def register_routes(app):
             return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         # Students must not see unpublished assignments (instructors can preview)
-        if current_user.role == "student" and not getattr(assignment, "is_published", False):
-            flash("This assignment is not published yet.", "warning")
-            return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
+        # Filter out unpublished assignments for students
+        if current_user.role == "student":
+            assignments = [a for a in assignments if getattr(a, "is_published", False)]
+            if not assignments:
+                flash("No published assignments available for this lesson.", "warning")
+                return redirect(url_for("view_course_lessons", course_id=course_with_lesson.id))
 
         # Build per-assignment status
         asg_data = []
