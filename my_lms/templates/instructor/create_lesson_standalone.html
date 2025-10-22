@@ -39,7 +39,7 @@
                        value="{% if title %}{{ title }}{% elif lesson %}{{ lesson.title }}{% endif %}" required>
               </div>
               <div class="col-md-3 mb-3">
-                <label for="order" class="form-label fw-semibold">Lesson ID</label>
+                <label for="order" class="form-label fw-semibold">Lesson Order</label>
                 <input type="number" class="form-control" id="order" name="order"
                        value="{% if order %}{{ order }}{% elif lesson %}{{ lesson.order }}{% else %}0{% endif %}" min="0">
               </div>
